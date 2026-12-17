@@ -29,6 +29,14 @@ module.exports = (client) => {
     reconnectTries: 10,
     reconnectTimeout: 5000,
     options: {
+      // Evita restaurar players e estados de voz antigos após reinicializações.
+      resume: false,
+      defaultPlayer: {
+        volume: 100,
+        autoPlay: false,
+        autoLeave: false,
+        loop: "off",
+      },
       search: {
         defaultPlatform: "youtube",
         resultLimit: 1,
