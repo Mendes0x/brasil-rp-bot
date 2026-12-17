@@ -77,26 +77,9 @@ module.exports = {
         return fallback;
       };
 
-      const loadAvatar = async (user) => {
-        const url = user.displayAvatarURL({
-          extension: "png",
-          size: 256,
-          forceStatic: true,
-        });
-
-        try {
-          return await Canvas.loadImage(url);
-        } catch (error) {
-          console.warn(`Não foi possível carregar o avatar de ${user.id}; usando avatar local.`, error.message);
-          return createFallbackAvatar(user.username);
-        }
-      };
-
-      // Se o CDN do Discord limitar a requisição, o comando usa um avatar local.
-      const [avatar, targetAvatar] = await Promise.all([
-        loadAvatar(interaction.user),
-        loadAvatar(target),
-      ]);
+      // Não consulta CDNs externos: evita HTTP 429 durante a geração da imagem.
+      const avatar = createFallbackAvatar(interaction.user.username);
+      const targetAvatar = createFallbackAvatar(target.username);
 
       const drawCircleAvatar = (img, x, y, size) => {
         ctx.save();
