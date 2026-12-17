@@ -11,6 +11,7 @@ const { getData, setData } = require("../Client/dbManager");
 
 const GLOBAL_KEY = "GLOBAL";
 const ALLOWED_GUILD_ID = "1553816565223530606";
+const CITIZEN_ROLE_ID = "1553825293347586128";
 const SITE_ORIGIN = "https://brasil-rp.brasilrp.workers.dev";
 const REGISTRATION_ENDPOINT = SITE_ORIGIN + "/api/discord/register";
 
@@ -145,16 +146,33 @@ async function handleCitizenRegistration(interaction) {
       return true;
     }
 
+    let citizenRoleAssigned = false;
+    try {
+      const guild = interaction.guild;
+      const role = await guild.roles.fetch(CITIZEN_ROLE_ID);
+      if (!role) throw new Error("CITIZEN_ROLE_NOT_FOUND");
+      if (!role.editable) throw new Error("CITIZEN_ROLE_NOT_MANAGEABLE");
+
+      const member = await guild.members.fetch(interaction.user.id);
+      if (!member.roles.cache.has(CITIZEN_ROLE_ID)) {
+        await member.roles.add(role, "Cidadania criada pelo portal Brasil RP");
+      }
+      citizenRoleAssigned = true;
+    } catch (error) {
+      console.error("[REGISTRATION] Não foi possível atribuir o cargo de cidadão:", error?.code || error?.name || "Error");
+    }
+
     const accessUrl = SITE_ORIGIN + "/#br-claim=" + encodeURIComponent(data.handoffToken);
     const embed = new EmbedBuilder()
-      .setColor(0x238B57)
+      .setColor(citizenRoleAssigned ? 0x238B57 : 0xD99A24)
       .setTitle("CIDADANIA CRIADA")
       .setDescription(
         "Seu registro foi salvo no portal Brasil RP. Use o botão abaixo para ativar sua sessão e abrir a Área do Cidadão com seus dados carregados."
       )
       .addFields(
         { name: "Nome do personagem", value: String(data.citizen.fullName || fullName).slice(0, 120), inline: true },
-        { name: "Número de cidadão", value: String(data.citizen.citizenNumber), inline: true }
+        { name: "Número de cidadão", value: String(data.citizen.citizenNumber), inline: true },
+        { name: "Cargo no Discord", value: citizenRoleAssigned ? "Cargo **Cidadão** atribuído automaticamente." : "A cidadania foi criada, mas não consegui atribuir o cargo automaticamente. Avise a administração.", inline: false }
       )
       .setFooter({ text: "O link é individual, de uso único e expira em 10 minutos." });
 
