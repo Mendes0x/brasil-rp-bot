@@ -51,6 +51,9 @@ module.exports = {
     sendWebsiteStatus();
     setInterval(sendWebsiteStatus, 60000);
 
+    // Publicações e alterações do portal são encaminhadas ao canal oficial.
+    require("../../handlers/websiteNotifications")(client);
+
 
     // ActivityType: Playing = 0, Streaming = 1, Listening = 2, Watching = 3, Custom = 4, Competing = 5
     // status: online = green, idle = yellow, dnd = red, invisible = gray
