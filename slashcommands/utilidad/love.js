@@ -25,8 +25,6 @@ module.exports = {
       const canvas = Canvas.createCanvas(700, 250);
       const ctx = canvas.getContext("2d");
 
-      // Fundo e elementos decorativos são desenhados localmente:
-      // nenhuma imagem hospedada em terceiros é necessária.
       const background = ctx.createLinearGradient(0, 0, 700, 250);
       background.addColorStop(0, "#24142f");
       background.addColorStop(0.5, "#61294f");
@@ -34,7 +32,6 @@ module.exports = {
       ctx.fillStyle = background;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Brilhos discretos no fundo.
       ctx.save();
       for (let i = 0; i < 42; i += 1) {
         const x = (i * 137 + 31) % canvas.width;
@@ -47,7 +44,6 @@ module.exports = {
       }
       ctx.restore();
 
-      // Coração central.
       const drawHeart = (x, y, scale, color) => {
         ctx.save();
         ctx.translate(x, y);
@@ -65,21 +61,41 @@ module.exports = {
       drawHeart(350, 132, 1.55, "rgba(255, 105, 160, 0.22)");
       drawHeart(350, 132, 1.05, "rgba(255, 182, 205, 0.18)");
 
-      const avatarURL = interaction.user.displayAvatarURL({
-        extension: "png",
-        size: 256,
-        forceStatic: true,
-      });
-      const targetURL = target.displayAvatarURL({
-        extension: "png",
-        size: 256,
-        forceStatic: true,
-      });
+      const createFallbackAvatar = (name) => {
+        const fallback = Canvas.createCanvas(256, 256);
+        const fallbackCtx = fallback.getContext("2d");
+        const gradient = fallbackCtx.createLinearGradient(0, 0, 256, 256);
+        gradient.addColorStop(0, "#87436f");
+        gradient.addColorStop(1, "#342044");
+        fallbackCtx.fillStyle = gradient;
+        fallbackCtx.fillRect(0, 0, 256, 256);
+        fallbackCtx.fillStyle = "#ffffff";
+        fallbackCtx.font = "bold 112px Arial";
+        fallbackCtx.textAlign = "center";
+        fallbackCtx.textBaseline = "middle";
+        fallbackCtx.fillText((name || "?").trim().charAt(0).toUpperCase(), 128, 132);
+        return fallback;
+      };
 
-      // Os únicos recursos remotos são os avatares fornecidos pelo Discord.
+      const loadAvatar = async (user) => {
+        const url = user.displayAvatarURL({
+          extension: "png",
+          size: 256,
+          forceStatic: true,
+        });
+
+        try {
+          return await Canvas.loadImage(url);
+        } catch (error) {
+          console.warn(`Não foi possível carregar o avatar de ${user.id}; usando avatar local.`, error.message);
+          return createFallbackAvatar(user.username);
+        }
+      };
+
+      // Se o CDN do Discord limitar a requisição, o comando usa um avatar local.
       const [avatar, targetAvatar] = await Promise.all([
-        Canvas.loadImage(avatarURL),
-        Canvas.loadImage(targetURL),
+        loadAvatar(interaction.user),
+        loadAvatar(target),
       ]);
 
       const drawCircleAvatar = (img, x, y, size) => {
@@ -104,7 +120,6 @@ module.exports = {
       drawCircleAvatar(avatar, 42, 27, 166);
       drawCircleAvatar(targetAvatar, 492, 27, 166);
 
-      // Percentual com contorno para manter a leitura sobre o coração.
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
