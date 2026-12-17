@@ -1,4 +1,4 @@
-# Secrets
+# Environment variables (holds the real bot token)
 .env
 .env.*
 !.env.example
@@ -6,19 +6,26 @@
 # Dependencies
 node_modules/
 
-# Runtime data and caches
-.moonlink/
-logs/
-*.log
-*.sqlite
-*.sqlite3
-*.db
-*.db-shm
-*.db-wal
+# Folders sencibilitys
+database/
 
-# Temporary files
-tmp/
-temp/
-.cache/
+# Lavalink / moonlink runtime cache
+.moonlink/
+
+# Editor / OS
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Files external to the project
+package-lock.json
+*.zip
+
+# Local npm cache
+.npm/
+
