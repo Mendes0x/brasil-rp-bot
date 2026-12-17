@@ -1,13 +1,16 @@
-const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
-function response(title, description, color = 0x5865F2) { return new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).setFooter({ text: "Brasil RP • Música" }).setTimestamp(); }
+"use strict";
+const { SlashCommandBuilder } = require("discord.js");
+const { createEmbed, COLORS } = require("../../utils/ui");
 module.exports = {
   data: new SlashCommandBuilder().setName("sair").setDescription("Saia do canal de voz."),
   async execute(interaction, client) {
     const player = client.manager?.players.get(interaction.guildId);
-    if (!player) return interaction.reply({ embeds: [response("Não estou em um canal de voz", "Peça uma música primeiro ou verifique se já existe uma sessão ativa.", 0xFEE75C)] });
+    const reply = (title, description, color = COLORS.primary, ephemeral = false) =>
+      interaction.reply({ embeds: [createEmbed({ client, title, description, color, footer: "BRASIL RP • MÚSICA" })], ephemeral });
+    if (!player) return reply("Nenhuma sessão ativa", "Peça uma música primeiro ou verifique se já existe uma sessão ativa.", COLORS.warning, true);
     const botChannelId = interaction.guild.members.me.voice.channelId;
-    if (!interaction.member.voice.channel || interaction.member.voice.channelId !== botChannelId) return interaction.reply({ embeds: [response("Canal de voz incorreto", "Você precisa estar no mesmo canal de voz que eu.", 0xFEE75C)] });
+    if (!interaction.member.voice.channel || interaction.member.voice.channelId !== botChannelId) return reply("Canal de voz diferente", "Você precisa estar no mesmo canal de voz que eu.", COLORS.warning, true);
     await player.destroy();
-    return interaction.reply({ embeds: [response("Desconectado", "Saí do canal de voz e encerrei a sessão de música.")] });
-  },
+    return reply("Sessão encerrada", "Saí do canal de voz e encerrei a fila de músicas.");
+  }
 };

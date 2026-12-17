@@ -1,142 +1,69 @@
-const {
-  SlashCommandBuilder,
-  PermissionFlagsBits,
-  EmbedBuilder,
-} = require("discord.js");
+"use strict";
+const { SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
 const { getData, setData } = require("../../Events/Client/dbManager");
-
+const { createEmbed, COLORS } = require("../../utils/ui");
 module.exports = {
   data: new SlashCommandBuilder()
-    .setName("cargo-automatico")
-    .setDescription("Configure a atribuição automática de cargos.")
-    .addSubcommand((cmd) =>
-      cmd
-        .setName("adicionar")
-        .setDescription("Adicione um cargo à atribuição automática.")
-        .addStringOption((o) =>
-          o.setName("tipo").setDescription("Escolha quem receberá o cargo.").setRequired(true).addChoices(
-            { name: "Usuários", value: "users" }, // must match the "users" key in the data object
-            { name: "Robôs", value: "bots" },
-          ),
-        )
-        .addRoleOption((o) =>
-          o.setName("cargo").setDescription("Selecione o cargo.").setRequired(true),
-        ),
-    )
-    .addSubcommand((cmd) =>
-      cmd
-        .setName("remover")
-        .setDescription("Remova um cargo da atribuição automática.")
-        .addStringOption((o) =>
-          o.setName("tipo").setDescription("Escolha quem receberá o cargo.").setRequired(true).addChoices(
-            { name: "Usuários", value: "users" }, // must match the "users" key in the data object
-            { name: "Robôs", value: "bots" },
-          ),
-        )
-        .addRoleOption((o) =>
-          o.setName("cargo").setDescription("Selecione o cargo.").setRequired(true),
-        ),
-    )
-    .addSubcommand((cmd) =>
-      cmd.setName("mostrar").setDescription("Veja os cargos configurados."),
-    )
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles), // only members who can manage roles see/use this command
-  async execute(interaction) {
+    .setName("cargo-automatico").setDescription("Configure a atribuição automática de cargos.")
+    .addSubcommand((cmd) => cmd.setName("adicionar").setDescription("Adicione um cargo à atribuição automática.")
+      .addStringOption((option) => option.setName("tipo").setDescription("Escolha quem receberá o cargo.").setRequired(true).addChoices({ name: "Usuários", value: "users" }, { name: "Robôs", value: "bots" }))
+      .addRoleOption((option) => option.setName("cargo").setDescription("Selecione o cargo.").setRequired(true)))
+    .addSubcommand((cmd) => cmd.setName("remover").setDescription("Remova um cargo da atribuição automática.")
+      .addStringOption((option) => option.setName("tipo").setDescription("Escolha quem receberá o cargo.").setRequired(true).addChoices({ name: "Usuários", value: "users" }, { name: "Robôs", value: "bots" }))
+      .addRoleOption((option) => option.setName("cargo").setDescription("Selecione o cargo.").setRequired(true)))
+    .addSubcommand((cmd) => cmd.setName("mostrar").setDescription("Veja os cargos configurados."))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
+  async execute(interaction, client) {
     await interaction.deferReply();
-
-    const sub = interaction.options.getSubcommand(); // which subcommand was used: add / delete / show
+    const sub = interaction.options.getSubcommand();
     const guild = interaction.guild;
     const botMember = guild.members.me;
     const userMember = await guild.members.fetch(interaction.user.id).catch(() => null);
-
-    const data = getData("autorole", guild.id) || {
-      users: [], // default structure if no config exists yet for this guild
-      bots: [],
-    };
-
+    const data = getData("autorole", guild.id) || { users: [], bots: [] };
+    data.users = Array.isArray(data.users) ? data.users : [];
+    data.bots = Array.isArray(data.bots) ? data.bots : [];
+    const replyError = (description) => interaction.editReply({ embeds: [createEmbed({
+      client, title: "Não foi possível atualizar os cargos", description, color: COLORS.warning, footer: "BRASIL RP • CONFIGURAÇÕES"
+    })] });
     if (sub === "adicionar") {
-      const type = interaction.options.getString("tipo"); // "users" or "bots"
+      const type = interaction.options.getString("tipo");
       const role = interaction.options.getRole("cargo");
-
-      if (role.id === guild.id) {
-        return interaction.editReply("❌ Você não pode usar o cargo @everyone."); // @everyone's ID equals the guild ID
-      }
-
-      if (role.position >= botMember.roles.highest.position) {
-        return interaction.editReply(
-          "❌ Não posso gerenciar este cargo porque ele está acima do meu cargo mais alto.", // bot can't assign roles higher than its own
-        );
-      }
-
-      if (!userMember || role.position >= userMember.roles.highest.position) {
-        return interaction.editReply(
-          "❌ Você não pode configurar este cargo porque ele está acima do seu cargo mais alto.", // prevent privilege escalation
-        );
-      }
-
-      if (role.permissions.has(PermissionFlagsBits.Administrator)) {
-        return interaction.editReply(
-          "❌ Não é permitido configurar cargos com a permissão de Administrador.", // safety check, never auto-assign admin
-        );
-      }
-
-      if (data[type].includes(role.id)) {
-        return interaction.editReply("❌ Esse cargo já está configurado.");
-      }
-
+      if (role.id === guild.id) return replyError("O cargo @everyone não pode ser atribuído automaticamente.");
+      if (role.position >= botMember.roles.highest.position) return replyError("Esse cargo está acima do meu cargo mais alto.");
+      if (!userMember || role.position >= userMember.roles.highest.position) return replyError("Esse cargo está acima do seu cargo mais alto.");
+      if (role.permissions.has(PermissionFlagsBits.Administrator)) return replyError("Cargos com permissão de Administrador não podem ser atribuídos automaticamente.");
+      if (data[type].includes(role.id)) return replyError("Esse cargo já está configurado.");
       data[type].push(role.id);
-      setData("autorole", guild.id, data); // persist the updated config
-
-      const embed = new EmbedBuilder()
-        .setColor("Green")
-        .setTitle("✅ Cargo automático adicionado")
-        .setDescription(`O cargo ${role} foi adicionado à categoria **${type === "users" ? "usuários" : "robôs"}**.`)
-        .setTimestamp();
-
-      return interaction.editReply({ embeds: [embed] });
+      setData("autorole", guild.id, data);
+      return interaction.editReply({ embeds: [createEmbed({
+        client, title: "Cargo automático adicionado", description: role + " agora será atribuído a novos " + (type === "users" ? "membros." : "robôs."),
+        color: COLORS.success, fields: [{ name: "CATEGORIA", value: type === "users" ? "Usuários" : "Robôs", inline: true }, { name: "CARGO", value: role.toString(), inline: true }],
+        footer: "BRASIL RP • CONFIGURAÇÕES"
+      })] });
     }
-
     if (sub === "remover") {
       const type = interaction.options.getString("tipo");
       const role = interaction.options.getRole("cargo");
-
-      if (!data[type].includes(role.id)) {
-        return interaction.editReply("❌ Esse cargo não está configurado.");
-      }
-
-      data[type] = data[type].filter((r) => r !== role.id); // remove the role from the list
+      if (!data[type].includes(role.id)) return replyError("Esse cargo não está configurado.");
+      data[type] = data[type].filter((id) => id !== role.id);
       setData("autorole", guild.id, data);
-
-      const embed = new EmbedBuilder()
-        .setColor("Red")
-        .setTitle("🗑️ Cargo automático removido")
-        .setDescription(`O cargo ${role} foi removido da categoria **${type === "users" ? "usuários" : "robôs"}**.`)
-        .setTimestamp();
-
-      return interaction.editReply({ embeds: [embed] });
+      return interaction.editReply({ embeds: [createEmbed({
+        client, title: "Cargo automático removido", description: role + " não será mais atribuído automaticamente.",
+        color: COLORS.danger, fields: [{ name: "CATEGORIA", value: type === "users" ? "Usuários" : "Robôs", inline: true }, { name: "CARGO", value: role.toString(), inline: true }],
+        footer: "BRASIL RP • CONFIGURAÇÕES"
+      })] });
     }
-
     if (sub === "mostrar") {
-      const usersRoles =
-        data.users.length > 0
-          ? data.users.map((id) => `<@&${id}>`).join("\n") // mention each configured role
-          : "Nenhum cargo configurado.";
-
-      const botsRoles =
-        data.bots.length > 0
-          ? data.bots.map((id) => `<@&${id}>`).join("\n")
-          : "Nenhum cargo configurado.";
-
-      const embed = new EmbedBuilder()
-        .setColor("#5865F2")
-        .setTitle("📋 Configuração de cargos automáticos")
-        .addFields(
-          { name: "👤 Usuários", value: usersRoles },
-          { name: "🤖 Robôs", value: botsRoles },
-        )
-        .setTimestamp();
-
-      return interaction.editReply({ embeds: [embed] });
+      const usersRoles = data.users.length ? data.users.map((id) => "<@&" + id + ">").join("\n") : "Nenhum cargo configurado.";
+      const botsRoles = data.bots.length ? data.bots.map((id) => "<@&" + id + ">").join("\n") : "Nenhum cargo configurado.";
+      return interaction.editReply({ embeds: [createEmbed({
+        client, title: "Cargos automáticos", description: "Resumo das regras de atribuição configuradas neste servidor.",
+        color: COLORS.primary, fields: [
+          { name: "MEMBROS", value: usersRoles, inline: true },
+          { name: "ROBÔS", value: botsRoles, inline: true },
+          { name: "TOTAL CONFIGURADO", value: String(data.users.length + data.bots.length), inline: false }
+        ], footer: "BRASIL RP • CONFIGURAÇÕES"
+      })] });
     }
-  },
+  }
 };
