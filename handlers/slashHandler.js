@@ -35,7 +35,11 @@ module.exports = {
       }
     }
 
-    await client.application.commands.set(commands);
-    console.info(`[COMMAND] ${commands.length} comandos registrados no Discord.`);
+    const ALLOWED_GUILD_ID = "1553816565223530606";
+
+    // Remove comandos globais antigos e publica os comandos somente no Brasil RP.
+    await client.application.commands.set([], null);
+    await client.application.commands.set(commands, ALLOWED_GUILD_ID);
+    console.info(`[COMMAND] ${commands.length} comandos registrados exclusivamente no servidor ${ALLOWED_GUILD_ID}.`);
   },
 };
