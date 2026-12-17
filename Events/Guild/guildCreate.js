@@ -3,6 +3,18 @@ const { EmbedBuilder } = require("discord.js");
 module.exports = {
   name: "guildCreate",
   async execute(guild, client) {
+    const ALLOWED_GUILD_ID = "1553816565223530606";
+
+    if (guild.id !== ALLOWED_GUILD_ID) {
+      console.warn(`[GUILD] Entrada não autorizada em "${guild.name}" (${guild.id}). Saindo imediatamente.`);
+      try {
+        await guild.leave();
+      } catch (error) {
+        console.error(`[GUILD] Falha ao sair do servidor não autorizado ${guild.id}:`, error);
+      }
+      return;
+    }
+
     const channelId = process.env.LOGS_CHANNEL_ID;
     if (!channelId) return;
 
