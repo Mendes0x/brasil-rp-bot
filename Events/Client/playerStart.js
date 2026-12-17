@@ -2,6 +2,21 @@
 const { createEmbed, COLORS } = require("../../utils/ui");
 module.exports = (client) => {
   if (!client.manager) return;
+
+  // Protege também sessões restauradas: cada faixa começa sem repetição/autoplay.
+  client.manager.on("trackStart", async (player) => {
+    try {
+      player.autoPlay = false;
+      if (typeof player.setLoop === "function") {
+        await player.setLoop("off");
+      } else {
+        player.loop = "off";
+      }
+    } catch (error) {
+      console.warn("[MÚSICA] Não foi possível desativar a repetição:", error?.code || error?.name || "Error");
+    }
+  });
+
   // O comando /tocar já confirma a faixa em um embed; evita duplicar mensagens.
   client.manager.on("queueEnd", async (player) => {
     const channel = client.channels.cache.get(player.textChannelId);
