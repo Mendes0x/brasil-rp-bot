@@ -6,6 +6,7 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  MessageFlags,
 } = require("discord.js");
 const { getData, setData } = require("../Client/dbManager");
 
@@ -20,7 +21,7 @@ async function handleCitizenRegistration(interaction) {
     if (!interaction.inGuild() || interaction.guildId !== ALLOWED_GUILD_ID) {
       await interaction.reply({
         content: "Este painel só funciona no servidor oficial do Brasil RP.",
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return true;
     }
@@ -79,13 +80,13 @@ async function handleCitizenRegistration(interaction) {
   if (!interaction.inGuild() || interaction.guildId !== ALLOWED_GUILD_ID) {
     await interaction.reply({
       content: "O registro só pode ser concluído no servidor oficial do Brasil RP.",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return true;
   }
 
   if (interaction.user.bot) {
-    await interaction.reply({ content: "Contas de bot não podem criar cidadania.", ephemeral: true });
+    await interaction.reply({ content: "Contas de bot não podem criar cidadania.", flags: MessageFlags.Ephemeral });
     return true;
   }
 
@@ -95,21 +96,21 @@ async function handleCitizenRegistration(interaction) {
   let confirmPassword = interaction.fields.getTextInputValue("confirmPassword");
 
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-    await interaction.reply({ content: "Informe um endereço de e-mail válido.", ephemeral: true });
+    await interaction.reply({ content: "Informe um endereço de e-mail válido.", flags: MessageFlags.Ephemeral });
     return true;
   }
   if (fullName.length < 3 || fullName.length > 120) {
-    await interaction.reply({ content: "O nome do personagem deve ter entre 3 e 120 caracteres.", ephemeral: true });
+    await interaction.reply({ content: "O nome do personagem deve ter entre 3 e 120 caracteres.", flags: MessageFlags.Ephemeral });
     return true;
   }
   if (password.length < 10 || password.length > 128) {
-    await interaction.reply({ content: "A senha deve ter entre 10 e 128 caracteres.", ephemeral: true });
+    await interaction.reply({ content: "A senha deve ter entre 10 e 128 caracteres.", flags: MessageFlags.Ephemeral });
     return true;
   }
   if (password !== confirmPassword) {
     password = "";
     confirmPassword = "";
-    await interaction.reply({ content: "As senhas não coincidem. Abra o formulário e tente novamente.", ephemeral: true });
+    await interaction.reply({ content: "As senhas não coincidem. Abra o formulário e tente novamente.", flags: MessageFlags.Ephemeral });
     return true;
   }
 
@@ -119,12 +120,12 @@ async function handleCitizenRegistration(interaction) {
     confirmPassword = "";
     await interaction.reply({
       content: "A integração segura com o portal não está configurada. Avise a administração.",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return true;
   }
 
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
     const payload = { email, fullName, password, confirmPassword };
@@ -224,7 +225,7 @@ module.exports = {
       if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
         await interaction.reply({
           content: "Não foi possível abrir ou concluir o formulário de registro.",
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         }).catch(() => null);
       }
       return;
@@ -265,7 +266,7 @@ module.exports = {
             )
             .setFooter({ text: "Se acredita que isso é um engano, entre em contato com a administração." })
             .setTimestamp();
-          return interaction.reply({ embeds: [blockedEmbed], ephemeral: true });
+          return interaction.reply({ embeds: [blockedEmbed], flags: MessageFlags.Ephemeral });
         }
       }
 
@@ -280,9 +281,9 @@ module.exports = {
 
       try {
         if (interaction.replied || interaction.deferred) {
-          await interaction.followUp({ embeds: [errorEmbed], ephemeral: true });
+          await interaction.followUp({ embeds: [errorEmbed], flags: MessageFlags.Ephemeral });
         } else {
-          await interaction.reply({ embeds: [errorEmbed], ephemeral: true });
+          await interaction.reply({ embeds: [errorEmbed], flags: MessageFlags.Ephemeral });
         }
       } catch (replyError) {
         console.error("[COMMAND] Também não foi possível enviar a resposta de erro:", replyError);
