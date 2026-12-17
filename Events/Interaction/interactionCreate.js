@@ -31,6 +31,15 @@ async function handleCitizenRegistration(interaction) {
       .addComponents(
         new ActionRowBuilder().addComponents(
           new TextInputBuilder()
+            .setCustomId("email")
+            .setLabel("E-mail para cadastro")
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder("voce@email.com")
+            .setMaxLength(254)
+            .setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
             .setCustomId("fullName")
             .setLabel("Nome completo do personagem")
             .setStyle(TextInputStyle.Short)
@@ -80,10 +89,15 @@ async function handleCitizenRegistration(interaction) {
     return true;
   }
 
+  const email = interaction.fields.getTextInputValue("email").trim().toLowerCase();
   const fullName = interaction.fields.getTextInputValue("fullName").trim().replace(/\\s+/g, " ");
   let password = interaction.fields.getTextInputValue("password");
   let confirmPassword = interaction.fields.getTextInputValue("confirmPassword");
 
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    await interaction.reply({ content: "Informe um endereço de e-mail válido.", ephemeral: true });
+    return true;
+  }
   if (fullName.length < 3 || fullName.length > 120) {
     await interaction.reply({ content: "O nome do personagem deve ter entre 3 e 120 caracteres.", ephemeral: true });
     return true;
@@ -113,7 +127,7 @@ async function handleCitizenRegistration(interaction) {
   await interaction.deferReply({ ephemeral: true });
 
   try {
-    const payload = { fullName, password, confirmPassword };
+    const payload = { email, fullName, password, confirmPassword };
     const response = await fetch(REGISTRATION_ENDPOINT, {
       method: "POST",
       headers: {
@@ -126,6 +140,7 @@ async function handleCitizenRegistration(interaction) {
     });
 
     // Do not retain credentials in the payload object after serialization.
+    payload.email = "";
     payload.password = "";
     payload.confirmPassword = "";
     password = "";
