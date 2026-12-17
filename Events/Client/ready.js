@@ -21,6 +21,22 @@ module.exports = {
   name: "clientReady",
   once: true,
   async execute(client) {
+    const ALLOWED_GUILD_ID = "1553816565223530606";
+
+    // Remove o bot de qualquer servidor que não seja o Brasil RP.
+    for (const guild of client.guilds.cache.values()) {
+      if (guild.id === ALLOWED_GUILD_ID) continue;
+      try {
+        console.warn(`[GUILD] Servidor não autorizado detectado (${guild.id}); saindo: ${guild.name}`);
+        await guild.leave();
+      } catch (error) {
+        console.error(`[GUILD] Não foi possível sair do servidor ${guild.id}:`, error);
+      }
+    }
+
+    if (!client.guilds.cache.has(ALLOWED_GUILD_ID)) {
+      console.error(`[GUILD] O servidor autorizado ${ALLOWED_GUILD_ID} não está disponível. O bot não deve operar em outros servidores.`);
+    }
     await require("../../handlers/slashHandler").loadSlash(client); // goes up 2 folders to reach the root "handlers" folder
 
     await require("./moonlinkSetup")(client); // same folder as this file (e.g. Events/Client/)
