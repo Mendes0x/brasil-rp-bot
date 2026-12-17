@@ -1,5 +1,5 @@
 "use strict";
-const { SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder, MessageFlags } = require("discord.js");
 const { createEmbed, COLORS, formatDuration } = require("../../utils/ui");
 module.exports = {
   data: new SlashCommandBuilder().setName("tocar").setDescription("Toque uma música ou adicione-a à fila.")
@@ -8,11 +8,11 @@ module.exports = {
     const voiceChannel = interaction.member.voice.channel;
     const query = interaction.options.getString("musica");
     if (!voiceChannel) {
-      return interaction.reply({ embeds: [createEmbed({ client, title: "Conecte-se a um canal de voz", description: "Entre em um canal de voz antes de solicitar uma música.", color: COLORS.warning, footer: "BRASIL RP • MÚSICA" })], ephemeral: true });
+      return interaction.reply({ embeds: [createEmbed({ client, title: "Conecte-se a um canal de voz", description: "Entre em um canal de voz antes de solicitar uma música.", color: COLORS.warning, footer: "BRASIL RP • MÚSICA" })], flags: MessageFlags.Ephemeral });
     }
     const botChannel = interaction.guild.members.me.voice.channel;
     if (botChannel && botChannel.id !== voiceChannel.id) {
-      return interaction.reply({ embeds: [createEmbed({ client, title: "Já estou em outro canal", description: "Entre em **" + botChannel.name + "** para adicionar músicas à fila.", color: COLORS.warning, footer: "BRASIL RP • MÚSICA" })], ephemeral: true });
+      return interaction.reply({ embeds: [createEmbed({ client, title: "Já estou em outro canal", description: "Entre em **" + botChannel.name + "** para adicionar músicas à fila.", color: COLORS.warning, footer: "BRASIL RP • MÚSICA" })], flags: MessageFlags.Ephemeral });
     }
     await interaction.deferReply();
     try {
@@ -28,12 +28,10 @@ module.exports = {
       }
       // Normaliza também players restaurados: nunca repetir faixa/fila nem
       // buscar automaticamente outras músicas após o fim da fila.
-      player.autoPlay = false;
-      if (typeof player.setLoop === "function") {
-        await player.setLoop("off");
-      } else {
-        player.loop = "off";
-      }
+      if (typeof player.setAutoPlay === "function") player.setAutoPlay(false);
+      else player.autoPlay = false;
+      if (typeof player.setLoop === "function") player.setLoop("off");
+      else player.loop = "off";
 
       player.queue.add(track);
       const startsNow = !player.playing && !player.paused;
