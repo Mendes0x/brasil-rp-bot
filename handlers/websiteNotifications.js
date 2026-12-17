@@ -105,7 +105,7 @@ function buildStfFeedNotification(item, updated = false) {
     "**Situação:** " + String(item.status || "Publicado"),
     "",
     String(item.summary || "Consulte o portal para ver os detalhes.").slice(0, 3000),
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   return {
     event_type: "supreme_court",
     title: updated ? "Publicação do STF atualizada" : "Nova publicação do STF",
