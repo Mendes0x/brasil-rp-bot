@@ -1,5 +1,5 @@
 "use strict";
-const { SlashCommandBuilder, InteractionContextType, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { SlashCommandBuilder, InteractionContextType, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require("discord.js");
 const { createEmbed, COLORS, formatDuration, formatLatency } = require("../../utils/ui");
 const SITE_ORIGIN = "https://brasil-rp.brasilrp.workers.dev";
 module.exports = {
@@ -27,6 +27,6 @@ module.exports = {
       new ButtonBuilder().setLabel("Portal oficial").setStyle(ButtonStyle.Link).setURL(SITE_ORIGIN),
       new ButtonBuilder().setLabel("Notícias e comunicados").setStyle(ButtonStyle.Link).setURL(SITE_ORIGIN + "/noticias/")
     );
-    await interaction.reply({ embeds: [embed], components: [row], ephemeral: true, allowedMentions: { parse: [] } });
+    await interaction.reply({ embeds: [embed], components: [row], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   }
 };
