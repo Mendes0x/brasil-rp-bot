@@ -1,9 +1,9 @@
 const {
   SlashCommandBuilder,
-  EmbedBuilder,
   AttachmentBuilder,
 } = require("discord.js");
 const Canvas = require("canvas");
+const { createEmbed, COLORS } = require("../../utils/ui");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -16,7 +16,7 @@ module.exports = {
         .setRequired(true),
     ),
 
-  async execute(interaction) {
+  async execute(interaction, client) {
     await interaction.deferReply();
 
     try {
@@ -124,23 +124,31 @@ module.exports = {
         name: "love.png",
       });
 
-      const embed = new EmbedBuilder()
-        .setColor("#d85b91")
-        .setImage("attachment://love.png");
+      const embed = createEmbed({
+        client,
+        title: "Compatibilidade calculada",
+        description: interaction.user.toString() + " × " + target.toString() + "\n**" + lovnum + "%** de compatibilidade.\n\nResultado recreativo do Brasil RP.",
+        color: 0xD85B91,
+        image: "attachment://love.png",
+        footer: "BRASIL RP • SOCIAL"
+      });
 
       await interaction.editReply({
-        content: `❤️ A compatibilidade entre ${interaction.user} e ${target} é de **${lovnum}%**`,
         embeds: [embed],
         files: [attachment],
+        allowedMentions: { parse: [] }
       });
     } catch (error) {
       console.error("Erro no comando de compatibilidade:", error);
 
-      await interaction.editReply({
-        content: "Não foi possível gerar a imagem de compatibilidade agora. Tente novamente em instantes.",
-        embeds: [],
-        files: [],
+      const errorEmbed = createEmbed({
+        client,
+        title: "Não foi possível calcular",
+        description: "O cartão de compatibilidade não pôde ser gerado. Tente novamente em instantes.",
+        color: COLORS.danger,
+        footer: "BRASIL RP • SOCIAL"
       });
+      await interaction.editReply({ embeds: [errorEmbed], files: [] });
     }
   },
 };

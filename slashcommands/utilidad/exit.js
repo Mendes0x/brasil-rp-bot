@@ -1,36 +1,54 @@
+"use strict";
 const { SlashCommandBuilder } = require("discord.js");
+const { createEmbed, COLORS } = require("../../utils/ui");
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("sair-servidor")
     .setDescription("Faça o bot sair de um servidor.")
     .addStringOption((option) =>
-      option.setName("servidor").setDescription("ID do servidor.").setRequired(true),
+      option.setName("servidor").setDescription("ID do servidor.").setRequired(true)
     ),
   async execute(interaction, client) {
-    const id = interaction.options.getString("servidor"); // fixed: was "ids", singular value
+    const id = interaction.options.getString("servidor");
 
     if (interaction.user.id !== process.env.OWNER_ID) {
       return interaction.reply({
-        content: `❌ Você não tem permissão para usar este comando.`, // owner-only command
-        flags: 64, // ephemeral: only visible to the user who ran it
+        embeds: [createEmbed({
+          client,
+          title: "Acesso restrito",
+          description: "Este comando é exclusivo do responsável pelo bot.",
+          color: COLORS.danger,
+          footer: "BRASIL RP • ADMINISTRAÇÃO"
+        })],
+        ephemeral: true
       });
     }
 
     const guild = client.guilds.cache.get(id);
-
     if (!guild) {
       return interaction.reply({
-        content: `❌ Não estou nesse servidor.`,
-        flags: 64,
+        embeds: [createEmbed({
+          client,
+          title: "Servidor não encontrado",
+          description: "Não encontrei esse servidor entre as conexões atuais do bot.",
+          color: COLORS.warning,
+          footer: "BRASIL RP • ADMINISTRAÇÃO"
+        })],
+        ephemeral: true
       });
     }
 
     await guild.leave();
-
-    interaction.reply({
-      content: `✅ Saí do servidor: ${guild.name}`,
-      flags: 64,
+    return interaction.reply({
+      embeds: [createEmbed({
+        client,
+        title: "Desconexão concluída",
+        description: "O bot saiu do servidor **" + guild.name + "**.",
+        color: COLORS.success,
+        footer: "BRASIL RP • ADMINISTRAÇÃO"
+      })],
+      ephemeral: true
     });
-  },
+  }
 };
