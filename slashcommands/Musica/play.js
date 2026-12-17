@@ -26,6 +26,15 @@ module.exports = {
         player = client.manager.players.create({ guildId: interaction.guildId, voiceChannelId: voiceChannel.id, textChannelId: interaction.channelId, autoPlay: false, selfDeaf: true, volume: 100 });
         await player.connect();
       }
+      // Normaliza também players restaurados: nunca repetir faixa/fila nem
+      // buscar automaticamente outras músicas após o fim da fila.
+      player.autoPlay = false;
+      if (typeof player.setLoop === "function") {
+        await player.setLoop("off");
+      } else {
+        player.loop = "off";
+      }
+
       player.queue.add(track);
       const startsNow = !player.playing && !player.paused;
       if (startsNow) await player.play();
