@@ -2,6 +2,9 @@
 
 const {
   EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
 } = require("discord.js");
 
 const SITE_ORIGIN = "https://brasil-rp.brasilrp.workers.dev";
@@ -43,6 +46,19 @@ function buildNotificationEmbed(item) {
     embed.setURL(item.url);
   }
   return embed;
+}
+
+function buildNotificationComponents(item) {
+  const isStf = ["supreme_court", "supreme_court_appointment", "supreme_court_change"].includes(item.event_type);
+  const destination = isStf
+    ? SITE_ORIGIN + "/noticias/#justica"
+    : (typeof item.url === "string" && item.url.startsWith(SITE_ORIGIN + "/") ? item.url : SITE_ORIGIN + "/");
+  const label = isStf ? "Ver notícias do STF" : "Abrir no portal";
+  const button = new ButtonBuilder()
+    .setLabel(label)
+    .setStyle(ButtonStyle.Link)
+    .setURL(destination);
+  return [new ActionRowBuilder().addComponents(button)];
 }
 
 async function fetchNotifications(secret) {
@@ -108,6 +124,7 @@ module.exports = function startWebsiteNotifications(client) {
         try {
           await channel.send({
             embeds: [embed],
+            components: buildNotificationComponents(item),
             allowedMentions: { parse: [] },
           });
           deliveredIds.push(item.id);
