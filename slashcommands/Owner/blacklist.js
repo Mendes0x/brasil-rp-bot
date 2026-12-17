@@ -2,6 +2,7 @@ const {
   SlashCommandBuilder,
   PermissionFlagsBits,
   EmbedBuilder,
+  MessageFlags,
 } = require("discord.js");
 const { getData, setData } = require("../../Events/Client/dbManager");
 const GLOBAL_KEY = "GLOBAL"; // single shared key, blacklist isn't per-guild
@@ -75,7 +76,7 @@ module.exports = {
     if (interaction.user.id !== OWNER_ID) {
       return interaction.reply({
         content: `🔒 **Acesso negado**\n> Este comando é exclusivo do desenvolvedor do bot.`, // owner-only, ignores the Administrator permission check
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -94,7 +95,7 @@ module.exports = {
       if (database.users[user.id]) {
         return interaction.reply({
           content: `⚠️ **Usuário já bloqueado**\n> **${user.tag}** já está na lista de bloqueio.`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -104,7 +105,7 @@ module.exports = {
         } catch {
           return interaction.reply({
             content: `❌ **Link inválido**\n> A prova precisa ser um link válido iniciado por **http** ou **https**.`,
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
           });
         }
       }
@@ -238,7 +239,7 @@ module.exports = {
         })
         .setTimestamp();
 
-      return interaction.reply({ embeds: [responseEmbed], ephemeral: true });
+      return interaction.reply({ embeds: [responseEmbed], flags: MessageFlags.Ephemeral });
     }
 
     // ── REMOVE ────────────────────────────────────────────────
@@ -248,7 +249,7 @@ module.exports = {
       if (!database.users[user.id]) {
         return interaction.reply({
           content: `⚠️ **Usuário não encontrado**\n> **${user.tag}** não está na lista de bloqueio.`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -330,7 +331,7 @@ module.exports = {
         })
         .setTimestamp();
 
-      return interaction.reply({ embeds: [removedEmbed], ephemeral: true });
+      return interaction.reply({ embeds: [removedEmbed], flags: MessageFlags.Ephemeral });
     }
 
     // ── LIST ─────────────────────────────────────────────────
@@ -340,7 +341,7 @@ module.exports = {
       if (entries.length === 0) {
         return interaction.reply({
           content: `✅ **Lista de bloqueio vazia**\n> Não há usuários bloqueados no momento.`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -373,7 +374,7 @@ module.exports = {
         })
         .setTimestamp();
 
-      return interaction.reply({ embeds: [listEmbed], ephemeral: true });
+      return interaction.reply({ embeds: [listEmbed], flags: MessageFlags.Ephemeral });
     }
   },
 };
