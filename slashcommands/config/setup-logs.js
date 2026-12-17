@@ -1,5 +1,5 @@
 "use strict";
-const { SlashCommandBuilder, PermissionFlagsBits, ChannelType } = require("discord.js");
+const { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags } = require("discord.js");
 const { setData } = require("../../Events/Client/dbManager");
 const { createEmbed, COLORS } = require("../../utils/ui");
 module.exports = {
@@ -20,6 +20,6 @@ module.exports = {
       ],
       footer: "BRASIL RP • CONFIGURAÇÕES"
     });
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
   }
 };
