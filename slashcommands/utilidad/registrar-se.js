@@ -9,12 +9,11 @@ const {
 } = require("discord.js");
 
 const ALLOWED_GUILD_ID = "1553816565223530606";
-const REGISTRATION_URL = "https://brasil-rp.brasilrp.workers.dev/?register=1";
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("registrar-se")
-    .setDescription("Publica o painel de criação de cidadania neste canal.")
+    .setDescription("Publica o painel para criar cidadania diretamente pelo Discord.")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
@@ -38,27 +37,24 @@ module.exports = {
     const embed = new EmbedBuilder()
       .setColor(0x174F91)
       .setTitle("REGISTRO DE CIDADANIA")
-      .setDescription(
-        [
-          "Ainda não possui uma cidadania no Brasil RP?",
-          "Acesse o formulário pelo botão abaixo e crie sua conta diretamente no portal.",
-          "",
-          "**Você precisará informar:**",
-          "• E-mail",
-          "• Nome completo do personagem",
-          "• Senha",
-          "• Confirmação da senha",
-          "",
-          "Após concluir o cadastro, sua cidadania será criada no site e você poderá acessar a Área do Cidadão."
-        ].join("\n")
-      )
+      .setDescription([
+        "Crie sua cidadania do Brasil RP sem precisar preencher o site manualmente.",
+        "",
+        "Clique no botão abaixo e preencha o formulário privado do Discord:",
+        "• E-mail",
+        "• Nome completo do personagem",
+        "• Senha",
+        "• Confirmação da senha",
+        "",
+        "Depois do cadastro, você receberá um link individual para abrir o site já conectado à sua cidadania."
+      ].join("\n"))
       .setFooter({ text: "BRASIL RP • PORTAL DA REPÚBLICA" });
 
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
-        .setLabel("Criar minha cidadania")
-        .setStyle(ButtonStyle.Link)
-        .setURL(REGISTRATION_URL)
+        .setCustomId("br_register_open")
+        .setLabel("Registrar minha cidadania")
+        .setStyle(ButtonStyle.Primary)
     );
 
     await interaction.channel.send({
