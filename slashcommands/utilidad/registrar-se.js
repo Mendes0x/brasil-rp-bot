@@ -41,7 +41,6 @@ module.exports = {
         "Crie sua cidadania do Brasil RP sem precisar preencher o site manualmente.",
         "",
         "Clique no botão abaixo e preencha o formulário privado do Discord:",
-        "• E-mail",
         "• Nome completo do personagem",
         "• Senha",
         "• Confirmação da senha",
