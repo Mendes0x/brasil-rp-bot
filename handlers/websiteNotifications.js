@@ -86,7 +86,12 @@ module.exports = function startWebsiteNotifications(client) {
     try {
       const guild = client.guilds.cache.get(ALLOWED_GUILD_ID);
       if (!guild) throw new Error("Servidor oficial não está disponível.");
-      if (!channelPromise) channelPromise = client.channels.fetch(CHANNEL_ID);
+      if (!channelPromise) {
+        channelPromise = client.channels.fetch(CHANNEL_ID).catch((error) => {
+          channelPromise = null;
+          throw error;
+        });
+      }
       const channel = await channelPromise;
       if (!channel || channel.guildId !== ALLOWED_GUILD_ID || !channel.isTextBased() || typeof channel.send !== "function") {
         channelPromise = null;
