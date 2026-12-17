@@ -13,7 +13,9 @@ const NOTIFICATIONS_ENDPOINT = SITE_ORIGIN + "/api/discord/notifications";
 const STF_FEED_ENDPOINT = SITE_ORIGIN + "/api/stf";
 const CHANNEL_ID = "1582644103005339658";
 const ALLOWED_GUILD_ID = "1553816565223530606";
-const POLL_INTERVAL = 30_000;
+const POLL_INTERVAL = 60_000;
+const MAX_MESSAGES_PER_CYCLE = 2;
+const SEND_SPACING_MS = 5000;
 
 const EVENT_LABELS = {
   government_notice: "COMUNICADO OFICIAL",
@@ -136,12 +138,37 @@ module.exports = function startWebsiteNotifications(client) {
     return;
   }
 
+  if (client.__websiteNotificationsStarted) return;
+  client.__websiteNotificationsStarted = true;
+
   let running = false;
   let channelPromise = null;
+  let lastMessageAt = 0;
+
+  const savedOutboxState = getData("portal-discord-outbox", "GLOBAL") || {};
+  const sentOutboxIds = new Set(Array.isArray(savedOutboxState.sentIds) ? savedOutboxState.sentIds.filter((id) => typeof id === "string") : []);
+  const pendingAckIds = new Set(Array.isArray(savedOutboxState.pendingAckIds) ? savedOutboxState.pendingAckIds.filter((id) => typeof id === "string") : []);
+
+  function persistOutboxState() {
+    const sent = [...sentOutboxIds].slice(-500);
+    sentOutboxIds.clear();
+    for (const id of sent) sentOutboxIds.add(id);
+    setData("portal-discord-outbox", "GLOBAL", {
+      sentIds: sent,
+      pendingAckIds: [...pendingAckIds].slice(-50),
+    });
+  }
+
+  async function sendNotification(channel, payload) {
+    const waitMs = SEND_SPACING_MS - (Date.now() - lastMessageAt);
+    if (lastMessageAt && waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    await channel.send(payload);
+    lastMessageAt = Date.now();
+  }
 
   let stfSnapshots = getData("portal-stf-feed", "GLOBAL")?.snapshots || null;
 
-  async function syncStfFeed(channel) {
+  async function syncStfFeed(channel, messageBudget = MAX_MESSAGES_PER_CYCLE) {
     const items = await fetchStfPublications();
     const currentSnapshots = stfSnapshots && typeof stfSnapshots === "object" ? { ...stfSnapshots } : null;
 
@@ -157,15 +184,17 @@ module.exports = function startWebsiteNotifications(client) {
     }
 
     let changed = false;
+    let sentCount = 0;
     for (const item of [...items].reverse()) {
       if (!item || typeof item.id !== "string") continue;
       const fingerprint = stfFingerprint(item);
       const previous = currentSnapshots[item.id];
       if (previous === fingerprint) continue;
+      if (sentCount >= messageBudget) break;
 
       const embed = buildNotificationEmbed(buildStfFeedNotification(item, Boolean(previous)));
       try {
-        await channel.send({
+        await sendNotification(channel, {
           embeds: [embed],
           components: buildNotificationComponents({ event_type: "supreme_court" }),
           allowedMentions: { parse: [] },
@@ -176,7 +205,10 @@ module.exports = function startWebsiteNotifications(client) {
       }
 
       currentSnapshots[item.id] = fingerprint;
+      stfSnapshots = currentSnapshots;
+      setData("portal-stf-feed", "GLOBAL", { snapshots: currentSnapshots });
       changed = true;
+      sentCount += 1;
     }
 
     if (changed) {
@@ -185,6 +217,7 @@ module.exports = function startWebsiteNotifications(client) {
       stfSnapshots = currentSnapshots;
       setData("portal-stf-feed", "GLOBAL", { snapshots: currentSnapshots });
     }
+    return sentCount;
   }
 
   async function deliverPendingNotifications() {
@@ -206,29 +239,51 @@ module.exports = function startWebsiteNotifications(client) {
       }
 
       const items = await fetchNotifications(secret);
-      const deliveredIds = [];
+      const deliveredIds = new Set(pendingAckIds);
+      let sentCount = 0;
+
       for (const item of items) {
         if (!item || typeof item.id !== "string") continue;
+
+        // Se o Discord já recebeu este ID, apenas tenta confirmar no portal.
+        if (sentOutboxIds.has(item.id)) {
+          deliveredIds.add(item.id);
+          continue;
+        }
+        if (sentCount >= MAX_MESSAGES_PER_CYCLE) break;
+
         const embed = buildNotificationEmbed(item);
         try {
-          await channel.send({
+          await sendNotification(channel, {
             embeds: [embed],
             components: buildNotificationComponents(item),
             allowedMentions: { parse: [] },
           });
-          deliveredIds.push(item.id);
         } catch (error) {
           console.error("[SITE-NOTIFICATIONS] Falha ao publicar no Discord:", error?.code || error?.name || "Error");
           break;
         }
+
+        // Salva imediatamente após o envio para impedir duplicação caso o ACK falhe.
+        sentOutboxIds.add(item.id);
+        pendingAckIds.add(item.id);
+        deliveredIds.add(item.id);
+        persistOutboxState();
+        sentCount += 1;
       }
 
-      if (deliveredIds.length) {
-        await acknowledgeNotifications(secret, deliveredIds);
-        console.info(`[SITE-NOTIFICATIONS] ${deliveredIds.length} notificação(ões) enviada(s).`);
+      const idsToAcknowledge = [...new Set([...pendingAckIds, ...deliveredIds])].slice(0, 10);
+      if (idsToAcknowledge.length) {
+        await acknowledgeNotifications(secret, idsToAcknowledge);
+        for (const id of idsToAcknowledge) pendingAckIds.delete(id);
+        persistOutboxState();
       }
 
-      await syncStfFeed(channel);
+      if (sentCount) {
+        console.info(`[SITE-NOTIFICATIONS] ${sentCount} notificação(ões) enviada(s), dentro do limite do ciclo.`);
+      }
+
+      await syncStfFeed(channel, Math.max(0, MAX_MESSAGES_PER_CYCLE - sentCount));
     } catch (error) {
       console.warn("[SITE-NOTIFICATIONS] Não foi possível sincronizar o portal:", error?.message || error?.name || "Error");
     } finally {
