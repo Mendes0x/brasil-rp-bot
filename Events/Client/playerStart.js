@@ -3,19 +3,18 @@ const { createEmbed, COLORS } = require("../../utils/ui");
 module.exports = (client) => {
   if (!client.manager) return;
 
-  // Protege também sessões restauradas: cada faixa começa sem repetição/autoplay.
-  client.manager.on("trackStart", async (player) => {
-    try {
-      player.autoPlay = false;
-      if (typeof player.setLoop === "function") {
-        await player.setLoop("off");
-      } else {
-        player.loop = "off";
-      }
-    } catch (error) {
-      console.warn("[MÚSICA] Não foi possível desativar a repetição:", error?.code || error?.name || "Error");
-    }
-  });
+  // Persiste reprodução única para players novos, retomados e faixas seguintes.
+  const enforceSinglePlay = (player) => {
+    if (!player || player.destroyed) return;
+    if (typeof player.setAutoPlay === "function") player.setAutoPlay(false);
+    else player.autoPlay = false;
+    if (typeof player.setLoop === "function") player.setLoop("off");
+    else player.loop = "off";
+  };
+
+  client.manager.on("playerCreate", enforceSinglePlay);
+  client.manager.on("playerResumed", enforceSinglePlay);
+  client.manager.on("trackStart", enforceSinglePlay);
 
   // O comando /tocar já confirma a faixa em um embed; evita duplicar mensagens.
   client.manager.on("queueEnd", async (player) => {
