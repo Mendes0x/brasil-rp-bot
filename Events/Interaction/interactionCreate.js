@@ -30,16 +30,6 @@ async function handleCitizenRegistration(interaction) {
       .addComponents(
         new ActionRowBuilder().addComponents(
           new TextInputBuilder()
-            .setCustomId("email")
-            .setLabel("E-mail")
-            .setStyle(TextInputStyle.Short)
-            .setPlaceholder("voce@email.com")
-            .setMinLength(5)
-            .setMaxLength(190)
-            .setRequired(true)
-        ),
-        new ActionRowBuilder().addComponents(
-          new TextInputBuilder()
             .setCustomId("fullName")
             .setLabel("Nome completo do personagem")
             .setStyle(TextInputStyle.Short)
@@ -89,15 +79,10 @@ async function handleCitizenRegistration(interaction) {
     return true;
   }
 
-  const email = interaction.fields.getTextInputValue("email").trim().toLowerCase();
   const fullName = interaction.fields.getTextInputValue("fullName").trim().replace(/\\s+/g, " ");
   let password = interaction.fields.getTextInputValue("password");
   let confirmPassword = interaction.fields.getTextInputValue("confirmPassword");
 
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 190) {
-    await interaction.reply({ content: "Informe um endereço de e-mail válido.", ephemeral: true });
-    return true;
-  }
   if (fullName.length < 3 || fullName.length > 120) {
     await interaction.reply({ content: "O nome do personagem deve ter entre 3 e 120 caracteres.", ephemeral: true });
     return true;
@@ -127,7 +112,7 @@ async function handleCitizenRegistration(interaction) {
   await interaction.deferReply({ ephemeral: true });
 
   try {
-    const payload = { email, fullName, password, confirmPassword };
+    const payload = { fullName, password, confirmPassword };
     const response = await fetch(REGISTRATION_ENDPOINT, {
       method: "POST",
       headers: {
@@ -155,7 +140,7 @@ async function handleCitizenRegistration(interaction) {
 
     if (!data.handoffToken || !data.citizen?.citizenNumber) {
       await interaction.editReply({
-        content: "A cidadania foi processada, mas não foi possível gerar seu acesso ao site. Entre com seu e-mail e senha.",
+        content: "A cidadania foi processada, mas não foi possível gerar seu acesso ao site. Entre com seu número de cidadão e senha.",
       });
       return true;
     }
