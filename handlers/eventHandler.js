@@ -15,8 +15,18 @@ module.exports = {
         try {
           delete require.cache[require.resolve(filePath)];
           const event = require(filePath);
-          if (!event?.name || typeof event.execute !== "function") {
-            console.warn(`[EVENT] Arquivo ignorado por formato inválido: ${folder.name}/${file}`);
+
+          // Alguns arquivos dentro de Events/ são módulos auxiliares, não listeners.
+          // Ex.: dbManager, moonlinkSetup e playerStart são importados diretamente pelo ready.js.
+          const looksLikeEvent =
+            event !== null &&
+            typeof event === "object" &&
+            ("name" in event || "execute" in event || "once" in event);
+
+          if (!looksLikeEvent) continue;
+
+          if (!event.name || typeof event.execute !== "function") {
+            console.warn(`[EVENT] Definição de evento inválida: ${folder.name}/${file}`);
             continue;
           }
 
