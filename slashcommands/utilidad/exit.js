@@ -1,5 +1,5 @@
 "use strict";
-const { SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder, MessageFlags } = require("discord.js");
 const { createEmbed, COLORS } = require("../../utils/ui");
 
 module.exports = {
@@ -21,7 +21,7 @@ module.exports = {
           color: COLORS.danger,
           footer: "BRASIL RP • ADMINISTRAÇÃO"
         })],
-        ephemeral: true
+        flags: MessageFlags.Ephemeral
       });
     }
 
@@ -35,7 +35,7 @@ module.exports = {
           color: COLORS.warning,
           footer: "BRASIL RP • ADMINISTRAÇÃO"
         })],
-        ephemeral: true
+        flags: MessageFlags.Ephemeral
       });
     }
 
@@ -48,7 +48,7 @@ module.exports = {
         color: COLORS.success,
         footer: "BRASIL RP • ADMINISTRAÇÃO"
       })],
-      ephemeral: true
+      flags: MessageFlags.Ephemeral
     });
   }
 };
