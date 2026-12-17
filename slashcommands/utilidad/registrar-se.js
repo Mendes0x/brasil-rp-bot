@@ -1,5 +1,5 @@
 "use strict";
-const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, InteractionContextType } = require("discord.js");
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, InteractionContextType, MessageFlags } = require("discord.js");
 const { createEmbed, COLORS } = require("../../utils/ui");
 const ALLOWED_GUILD_ID = "1553816565223530606";
 module.exports = {
@@ -7,12 +7,12 @@ module.exports = {
     .setContexts(InteractionContextType.Guild).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   async execute(interaction, client) {
     if (!interaction.inGuild() || interaction.guildId !== ALLOWED_GUILD_ID) {
-      return interaction.reply({ content: "Este comando só pode ser utilizado no servidor oficial do Brasil RP.", ephemeral: true });
+      return interaction.reply({ content: "Este comando só pode ser utilizado no servidor oficial do Brasil RP.", flags: MessageFlags.Ephemeral });
     }
     if (!interaction.channel || typeof interaction.channel.send !== "function") {
-      return interaction.reply({ content: "Não consigo publicar o painel neste canal.", ephemeral: true });
+      return interaction.reply({ content: "Não consigo publicar o painel neste canal.", flags: MessageFlags.Ephemeral });
     }
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const embed = createEmbed({
       client,
       title: "Sua cidadania começa aqui",
