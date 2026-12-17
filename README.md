@@ -75,6 +75,7 @@ database/        Armazenamento local em JSON
 - Os nomes dos comandos e das opções estão em português do Brasil, sem acentos nos identificadores por exigência da API do Discord.
 - Após atualizar os comandos, aguarde o bot iniciar e registrar novamente os comandos de barra.
 - Nunca publique o arquivo `.env` nem compartilhe tokens ou senhas.
+- O arquivo `DEPLOYMENT-CHECK.md` serve como marcador inofensivo para verificar a sincronização do repositório com a hospedagem.
 
 ## Licença
 
