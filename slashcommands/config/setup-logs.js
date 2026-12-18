@@ -8,6 +8,23 @@ module.exports = {
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   async execute(interaction, client) {
     const channel = interaction.options.getChannel("canal");
+    const botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
+    if (!botMember) {
+      return interaction.reply({ content: "Não consegui verificar as permissões do bot. Tente novamente.", flags: MessageFlags.Ephemeral });
+    }
+    const permissions = channel.permissionsFor(botMember);
+    const required = [
+      [PermissionFlagsBits.ViewChannel, "Ver canal"],
+      [PermissionFlagsBits.SendMessages, "Enviar mensagens"],
+      [PermissionFlagsBits.EmbedLinks, "Incorporar links"]
+    ];
+    const missing = required.filter(([permission]) => !permissions?.has(permission)).map(([, label]) => label);
+    if (missing.length) {
+      return interaction.reply({
+        content: "Não posso usar esse canal para registros. Conceda ao bot: **" + missing.join(", ") + "**.",
+        flags: MessageFlags.Ephemeral
+      });
+    }
     setData("logs", interaction.guild.id, { logChannelId: channel.id });
     const embed = createEmbed({
       client,
