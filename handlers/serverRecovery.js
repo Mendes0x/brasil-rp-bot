@@ -11,6 +11,7 @@ const RAID_COOLDOWN_MS = 5 * 60 * 1000;
 const STARTED = new Set();
 const RAID_IN_PROGRESS = new Set();
 const RESTORE_IN_PROGRESS = new Set();
+const ALERT_COOLDOWNS = new Map();
 
 const THREAD_TYPES = new Set([
   ChannelType.PublicThread,
@@ -164,6 +165,13 @@ function getAlertChannel(guild) {
   ) || null;
 }
 async function sendRecoveryAlert(guild, title, description) {
+  const key = guild.id + ":" + title;
+  const last = ALERT_COOLDOWNS.get(key) || 0;
+  if (Date.now() - last < 30000) return false;
+  ALERT_COOLDOWNS.set(key, Date.now());
+  if (ALERT_COOLDOWNS.size > 300) {
+    for (const [storedKey, at] of ALERT_COOLDOWNS) if (Date.now() - at > 60000) ALERT_COOLDOWNS.delete(storedKey);
+  }
   const channel = getAlertChannel(guild);
   if (!channel) {
     console.warn("[RECOVERY] Sem canal disponível para notificar a equipe.");
