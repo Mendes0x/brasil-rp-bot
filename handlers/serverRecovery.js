@@ -333,30 +333,29 @@ async function restoreSnapshot(guild, snapshot) {
 async function handleRaid(guild, reason = "incidente Anti-Raid", options = {}) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID || RAID_IN_PROGRESS.has(guild.id)) return null;
   const state = stateFor(guild.id);
+  const hostileActors = new Set(Array.isArray(options.actorIds) ? options.actorIds : []);
+  const trusted = require("./antiRaid").configFor(guild.id);
+  if (hostileActors.size) {
+    const recentCutoff = Date.now() - 10 * 60 * 1000;
+    const marked = state.removedMembers.map((record) => {
+      const removedAt = new Date(record.removedAt).getTime();
+      const hostile = record.actorId && hostileActors.has(record.actorId) &&
+        record.actorId !== guild.ownerId &&
+        record.actorId !== guild.client.user.id &&
+        !(trusted.trustedMemberIds || []).includes(record.actorId) &&
+        !(trusted.trustedBotIds || []).includes(record.actorId);
+      if (hostile && removedAt >= recentCutoff && !record.returnedAt) {
+        return { ...record, recoveryEligible: true, recoveryIncidentAt: new Date().toISOString() };
+      }
+      return record;
+    });
+    saveState(guild.id, { removedMembers: marked });
+  }
   const lastIncidentAt = state.lastIncident?.at ? new Date(state.lastIncident.at).getTime() : 0;
   if (Date.now() - lastIncidentAt < RAID_COOLDOWN_MS) return state.lastIncident;
   RAID_IN_PROGRESS.add(guild.id);
   try {
     const forensicBackup = await createBackup(guild, "incident");
-    const currentState = stateFor(guild.id);
-    const hostileActors = new Set(Array.isArray(options.actorIds) ? options.actorIds : []);
-    const trusted = require("./antiRaid").configFor(guild.id);
-    if (hostileActors.size) {
-      const recentCutoff = Date.now() - 10 * 60 * 1000;
-      const marked = currentState.removedMembers.map((record) => {
-        const removedAt = new Date(record.removedAt).getTime();
-        const hostile = record.actorId && hostileActors.has(record.actorId) &&
-          record.actorId !== guild.ownerId &&
-          record.actorId !== guild.client.user.id &&
-          !(trusted.trustedMemberIds || []).includes(record.actorId) &&
-          !(trusted.trustedBotIds || []).includes(record.actorId);
-        if (hostile && removedAt >= recentCutoff && !record.returnedAt) {
-          return { ...record, recoveryEligible: true, recoveryIncidentAt: new Date().toISOString() };
-        }
-        return record;
-      });
-      saveState(guild.id, { removedMembers: marked });
-    }
     const baseline = latestBaseline(stateFor(guild.id));
     let restoration = null;
     let message = "";
