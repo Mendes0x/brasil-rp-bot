@@ -2,6 +2,14 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
 const { getData, setData } = require("../../Events/Client/dbManager");
 const { createEmbed, COLORS } = require("../../utils/ui");
+
+const FORBIDDEN_ROLE_PERMISSIONS = [
+  PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
+  PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles,
+  PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.KickMembers,
+  PermissionFlagsBits.BanMembers, PermissionFlagsBits.ModerateMembers,
+  PermissionFlagsBits.MentionEveryone
+];
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("cargo-automatico").setDescription("Configure a atribuição automática de cargos.")
@@ -31,7 +39,7 @@ module.exports = {
       if (role.id === guild.id) return replyError("O cargo @everyone não pode ser atribuído automaticamente.");
       if (role.position >= botMember.roles.highest.position) return replyError("Esse cargo está acima do meu cargo mais alto.");
       if (!userMember || role.position >= userMember.roles.highest.position) return replyError("Esse cargo está acima do seu cargo mais alto.");
-      if (role.permissions.has(PermissionFlagsBits.Administrator)) return replyError("Cargos com permissão de Administrador não podem ser atribuídos automaticamente.");
+      if (FORBIDDEN_ROLE_PERMISSIONS.some((permission) => role.permissions.has(permission))) return replyError("Cargos com permissões administrativas ou de moderação não podem ser atribuídos automaticamente.");
       if (data[type].includes(role.id)) return replyError("Esse cargo já está configurado.");
       data[type].push(role.id);
       setData("autorole", guild.id, data);
