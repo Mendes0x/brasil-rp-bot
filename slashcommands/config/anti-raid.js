@@ -31,7 +31,12 @@ module.exports = {
     const sub = interaction.options.getSubcommand();
     const config = { ...DEFAULTS, ...(getData("anti-raid", guild.id) || {}) };
 
-    if (sub === "ativar") { config.enabled = true; setData("anti-raid", guild.id, config); }
+    let automodResult = null;
+    if (sub === "ativar") {
+      config.enabled = true;
+      automodResult = await antiRaid.ensureAutoModeration(guild);
+      setData("anti-raid", guild.id, config);
+    }
     if (sub === "desativar") { config.enabled = false; setData("anti-raid", guild.id, config); }
     if (sub === "limites") {
       config.joinLimit = interaction.options.getInteger("entradas");
@@ -45,6 +50,7 @@ module.exports = {
         if (action === "ativar") {
           config.enabled = true;
           await antiRaid.activateLockdown(guild, config, "lockdown manual ativado por administrador");
+          automodResult = await antiRaid.ensureAutoModeration(guild);
         } else {
           const restored = await antiRaid.deactivateLockdown(guild, config);
           return interaction.reply({ embeds: [createEmbed({ client, title: "Lockdown encerrado",
@@ -98,6 +104,7 @@ module.exports = {
         { name: "QUARENTENA", value: config.timeoutMinutes + " minutos", inline: true },
         { name: "ANTI-NUKE", value: config.destructiveLimit + " ações em 10s", inline: true },
         { name: "BOTS CONFIÁVEIS", value: String((config.trustedBotIds || []).length), inline: true },
+        { name: "AUTOMOD", value: automodResult ? (automodResult.ok ? "Regras de spam/menções conferidas" : "Não configurado: " + automodResult.reason) : "Verificado durante a inicialização", inline: false },
         { name: "CANAL DE ALERTAS", value: logsId ? "<#" + logsId + ">" : "Não configurado — use /configurar-registros", inline: false },
         { name: "PERMISSÕES AUSENTES", value: missing.length ? missing.join(", ") : "Nenhuma permissão essencial ausente.", inline: false }
       ],
