@@ -25,6 +25,20 @@ module.exports = {
       });
     }
 
+    const ALLOWED_GUILD_ID = "1553816565223530606";
+    if (id === ALLOWED_GUILD_ID) {
+      return interaction.reply({
+        embeds: [createEmbed({
+          client,
+          title: "Ação bloqueada",
+          description: "O Brasil RP é o servidor oficial vinculado ao bot e não pode ser desconectado por este comando.",
+          color: COLORS.warning,
+          footer: "BRASIL RP • ADMINISTRAÇÃO"
+        })],
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
     const guild = client.guilds.cache.get(id);
     if (!guild) {
       return interaction.reply({
