@@ -172,7 +172,8 @@ function auditTypeFor(action) {
   return {
     channelDelete: AuditLogEvent.ChannelDelete, roleDelete: AuditLogEvent.RoleDelete,
     channelCreate: AuditLogEvent.ChannelCreate, roleCreate: AuditLogEvent.RoleCreate,
-    memberBan: AuditLogEvent.MemberBanAdd, memberKick: AuditLogEvent.MemberKick
+    memberBan: AuditLogEvent.MemberBanAdd, memberKick: AuditLogEvent.MemberKick,
+    inviteCreate: AuditLogEvent.InviteCreate, inviteDelete: AuditLogEvent.InviteDelete
   }[action] || null;
 }
 async function processAuditEntry(guild, entry, action, config) {
