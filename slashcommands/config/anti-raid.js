@@ -104,7 +104,7 @@ module.exports = {
         { name: "QUARENTENA", value: config.timeoutMinutes + " minutos", inline: true },
         { name: "ANTI-NUKE", value: config.destructiveLimit + " ações em 10s", inline: true },
         { name: "BOTS CONFIÁVEIS", value: String((config.trustedBotIds || []).length), inline: true },
-        { name: "AUTOMOD", value: automodResult ? (automodResult.ok ? "Regras de spam/menções conferidas" : "Não configurado: " + automodResult.reason) : "Verificado durante a inicialização", inline: false },
+        { name: "AUTOMOD", value: automodResult ? (automodResult.ok ? "Regras de spam/menções conferidas" : "Não configurado: " + automodResult.reason) : (config.enabled ? "Conferido durante a inicialização" : "Detecção suspensa; regras existentes podem permanecer ativas"), inline: false },
         { name: "CANAL DE ALERTAS", value: logsId ? "<#" + logsId + ">" : "Não configurado — use /configurar-registros", inline: false },
         { name: "PERMISSÕES AUSENTES", value: missing.length ? missing.join(", ") : "Nenhuma permissão essencial ausente.", inline: false }
       ],
