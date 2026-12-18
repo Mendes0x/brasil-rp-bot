@@ -1,7 +1,7 @@
 {
-  "name": "discord-bot-tutorial",
+  "name": "brasil-rp-bot",
   "version": "1.0.0",
-  "description": "🤖 Bot modular para Discord desenvolvido com Discord.js v14 e Node.js, com comandos de barra, sistema de registros do servidor e atribuição automática de cargos.",
+  "description": "Bot oficial do Brasil RP, desenvolvido com Discord.js v14 e Node.js 24, com comandos de comunidade, proteção Anti-Raid, recuperação estrutural e música via Lavalink.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -26,13 +26,13 @@
     "lavalink"
   ],
   "type": "commonjs",
-  "author": "chococao29",
+  "author": "Mendes0x",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chococao29/discord-bot-tutorial.git"
+    "url": "git+https://github.com/Mendes0x/brasil-rp-bot.git"
   },
-  "homepage": "https://github.com/chococao29/discord-bot-tutorial#readme",
+  "homepage": "https://github.com/Mendes0x/brasil-rp-bot",
   "engines": {
     "node": ">=24.x.x"
   },
