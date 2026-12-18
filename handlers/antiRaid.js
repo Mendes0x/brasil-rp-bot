@@ -291,6 +291,7 @@ async function processAuditEntry(guild, entry, action, config) {
     GUILD_NUKE_IN_PROGRESS.add(guild.id);
     GUILD_ACTION_WINDOWS.set(guild.id, []);
     try {
+      await require("./serverRecovery").registerRecoveryActors(guild, [...distinctActors]);
       await activateLockdown(guild, config, "ações destrutivas coordenadas por múltiplas contas");
       await sendAlert(guild, "ALERTA CRÍTICO — ANTI-NUKE DISTRIBUÍDO",
         "**" + guildWindow.length + "** ações administrativas foram detectadas em 10 segundos, executadas por **" + distinctActors.size + "** contas diferentes.\n**Resposta:** lockdown global ativado. Revise imediatamente os registros de auditoria e as contas envolvidas.",
@@ -317,6 +318,7 @@ async function processAuditEntry(guild, entry, action, config) {
   } catch (error) {
     lockdownResult = "lockdown parcial: " + (error?.code || error?.message || "verifique Gerenciar servidor");
   }
+  await require("./serverRecovery").registerRecoveryActors(guild, [entry.executor.id]);
   const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
   const actorResult = await containActor(guild, actor, config, "Anti-Nuke: atividade destrutiva em massa");
   ACTION_WINDOWS.set(key, []);
@@ -378,6 +380,7 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
   await wait(800);
   const entry = await findAuditEntry(guild, AuditLogEvent.RoleUpdate, newRole.id);
   if (!entry?.executor || entry.executor.id === guild.ownerId || entry.executor.id === guild.client.user.id) return;
+  await require("./serverRecovery").registerRecoveryActors(guild, [entry.executor.id]);
 
   try {
     await activateLockdown(guild, config, "concessão suspeita de permissões sensíveis em cargo");
@@ -420,6 +423,9 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
 
   const entry = await findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, newMember.id);
   if (entry?.executor?.id === guild.ownerId || entry?.executor?.id === guild.client.user.id) return;
+  if (entry?.executor?.id) {
+    await require("./serverRecovery").registerRecoveryActors(guild, [entry.executor.id]);
+  }
 
   try {
     await activateLockdown(guild, config, "concessão suspeita de cargo privilegiado a membro");
