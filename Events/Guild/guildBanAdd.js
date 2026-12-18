@@ -14,7 +14,7 @@ module.exports = {
       AuditLogEvent.MemberBanAdd,
       ban.user.id,
       10000,
-      2
+      4
     );
     if (!entry || entry.target?.id !== ban.user.id) return;
     await recovery.handleBan(ban, entry);
