@@ -288,8 +288,9 @@ async function handleWebhookUpdate(channel) {
 }
 async function handleRolePermissionEscalation(oldRole, newRole) {
   const guild = newRole.guild;
+  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!guild || guild.id !== ALLOWED_GUILD_ID || !config.enabled) return;
+  if (!config.enabled) return;
   const sensitive = [
     PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild, PermissionFlagsBits.ManageChannels,
     PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageMessages,
@@ -323,8 +324,9 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
 
 async function handleMemberRoleEscalation(oldMember, newMember) {
   const guild = newMember.guild;
+  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!guild || guild.id !== ALLOWED_GUILD_ID || !config.enabled) return;
+  if (!config.enabled) return;
   if (newMember.id === guild.ownerId) return;
 
   const sensitive = [
