@@ -9,7 +9,7 @@ const DEFAULTS = { enabled: true, joinLimit: 4, joinWindowSeconds: 10, timeoutMi
 module.exports = {
   data: new SlashCommandBuilder().setName("antiraid").setDescription("Gerencie a proteção avançada do Brasil RP.")
     .addSubcommand((s) => s.setName("ativar").setDescription("Ativa a detecção de raid e Anti-Nuke."))
-    .addSubcommand((s) => s.setName("desativar").setDescription("Desativa a detecção; o lockdown ativo permanece."))
+    .addSubcommand((s) => s.setName("desativar").setDescription("Suspende a detecção normal; defesas críticas de lockdown continuam ativas."))
     .addSubcommand((s) => s.setName("status").setDescription("Mostra o estado e as permissões de segurança."))
     .addSubcommand((s) => s.setName("limites").setDescription("Ajusta os limites de detecção.")
       .addIntegerOption((o) => o.setName("entradas").setDescription("Entradas para disparar (3 a 20).").setMinValue(3).setMaxValue(20).setRequired(true))
