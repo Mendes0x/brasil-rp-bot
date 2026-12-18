@@ -1,85 +1,55 @@
-const {
-  EmbedBuilder,
-  AuditLogEvent,
-  PermissionsBitField,
-} = require("discord.js");
+"use strict";
+const { EmbedBuilder, AuditLogEvent, PermissionsBitField } = require("discord.js");
 const { getData } = require("../Client/dbManager");
+const antiRaid = require("../../handlers/antiRaid");
 
-const cooldowns = new Map(); // prevents processing the same role update twice in a short window
+const cooldowns = new Map();
 
 module.exports = {
   name: "roleUpdate",
   once: false,
   async execute(oldRole, newRole) {
     if (!oldRole.guild) return;
+    await antiRaid.handleRolePermissionEscalation(oldRole, newRole);
 
-    const key = `${oldRole.guild.id}-${oldRole.id}`;
-
-    if (cooldowns.has(key)) return; // already handling an update for this role, skip
+    const key = oldRole.guild.id + "-" + oldRole.id;
+    if (cooldowns.has(key)) return;
     cooldowns.set(key, true);
-
-    setTimeout(() => cooldowns.delete(key), 1000); // release the cooldown after 1s
+    setTimeout(() => cooldowns.delete(key), 1000);
 
     const config = getData("logs", oldRole.guild.id);
-    if (!config || !config.logChannelId) return;
-
+    if (!config?.logChannelId) return;
     const logChannel = oldRole.guild.channels.cache.get(config.logChannelId);
     if (!logChannel) return;
 
-    await new Promise((r) => setTimeout(r, 700)); // small delay so the audit log has time to register
-
-    const fetchedLogs = await oldRole.guild
-      .fetchAuditLogs({
-        limit: 1,
-        type: AuditLogEvent.RoleUpdate,
-      })
-      .catch(() => null);
-
-    const logEntry = fetchedLogs ? fetchedLogs.entries.first() : null;
-
-    const executor =
-      logEntry && logEntry.targetId === oldRole.id
-        ? logEntry.executor
-        : "Não identificado";
-
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const fetchedLogs = await oldRole.guild.fetchAuditLogs({ limit: 1, type: AuditLogEvent.RoleUpdate }).catch(() => null);
+    const logEntry = fetchedLogs?.entries.first();
+    const executor = logEntry?.targetId === oldRole.id && logEntry.executor ? "<@" + logEntry.executor.id + ">" : "Não identificado";
     const fields = [];
 
     if (oldRole.name !== newRole.name) {
-      fields.push({
-        name: "📝 Nome",
-        value: `Antes: ${oldRole.name}\nAgora: ${newRole.name}`,
-      });
+      fields.push({ name: "Nome", value: "Antes: " + oldRole.name + "\nAgora: " + newRole.name });
     }
-
     if (oldRole.color !== newRole.color) {
-      fields.push({
-        name: "🎨 Cor",
-        value: `Antes: #${oldRole.color.toString(16).padStart(6, "0")}\nAgora: #${newRole.color.toString(16).padStart(6, "0")}`,
-        inline: true,
-      });
+      fields.push({ name: "Cor", value: "Antes: #" + oldRole.color.toString(16).padStart(6, "0") + "\nAgora: #" + newRole.color.toString(16).padStart(6, "0"), inline: true });
     }
-
     if (oldRole.permissions.bitfield !== newRole.permissions.bitfield) {
       const oldP = new PermissionsBitField(oldRole.permissions).toArray();
       const newP = new PermissionsBitField(newRole.permissions).toArray();
-
-      const add = newP.filter((p) => !oldP.includes(p)); // permissions gained
-      const rem = oldP.filter((p) => !newP.includes(p)); // permissions lost
-
-      if (add.length) fields.push({ name: "✅ Adicionadas", value: add.join(", ") });
-      if (rem.length)
-        fields.push({ name: "❌ Removidas", value: rem.join(", ") });
+      const added = newP.filter((permission) => !oldP.includes(permission));
+      const removed = oldP.filter((permission) => !newP.includes(permission));
+      if (added.length) fields.push({ name: "Permissões adicionadas", value: added.join(", ") });
+      if (removed.length) fields.push({ name: "Permissões removidas", value: removed.join(", ") });
     }
-
-    if (fields.length === 0) return; // nothing relevant changed, don't log
+    if (!fields.length) return;
 
     const embed = new EmbedBuilder()
-      .setTitle("📝 Cargo editado")
-      .setDescription(`Alterações detectadas no cargo: **${newRole}**`)
-      .addFields({ name: "👤 Alterado por", value: `${executor}` }, ...fields)
-      .setColor(newRole.color || "#FFFF00")
+      .setTitle("Cargo atualizado")
+      .setDescription("Alterações detectadas em " + newRole.toString() + ".")
+      .addFields({ name: "Alterado por", value: executor }, ...fields)
+      .setColor(0xD97706)
       .setTimestamp();
-
-    logChannel.send({ embeds: [embed] }).catch(() => null);
+    logChannel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
   },
 };
