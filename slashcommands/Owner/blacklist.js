@@ -1,6 +1,5 @@
 const {
   SlashCommandBuilder,
-  PermissionFlagsBits,
   EmbedBuilder,
   MessageFlags,
   ActionRowBuilder,
@@ -76,8 +75,7 @@ module.exports = {
     )
     .addSubcommand((sub) =>
       sub.setName("listar").setDescription("Mostre todos os usuários na lista de bloqueio."),
-    )
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+    ),
 
   async execute(interaction, client) {
     if (interaction.user.id !== OWNER_ID) {
