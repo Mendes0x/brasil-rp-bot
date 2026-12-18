@@ -31,6 +31,17 @@ module.exports = {
     const sub = interaction.options.getSubcommand();
     const config = { ...DEFAULTS, ...(getData("anti-raid", guild.id) || {}) };
 
+    const requestedLockdownAction = sub === "lockdown" ? interaction.options.getString("acao") : null;
+    const ownerOnlyAction = sub === "desativar" || sub === "limites" ||
+      sub === "confiar-bot" || sub === "remover-bot" ||
+      (sub === "lockdown" && requestedLockdownAction === "desativar");
+    if (ownerOnlyAction && interaction.user.id !== guild.ownerId) {
+      return interaction.reply({
+        content: "Por segurança, somente o proprietário do servidor pode desativar a proteção, encerrar o lockdown, alterar os limites ou gerenciar a lista de bots confiáveis.",
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
     let automodResult = null;
     if (sub === "ativar") {
       config.enabled = true;
@@ -86,6 +97,19 @@ module.exports = {
     const missing = botMember ? checks.filter(([, bit]) => !botMember.permissions.has(bit)).map(([label]) => label) : checks.map(([label]) => label);
     const verification = ["Nenhuma", "Baixa", "Média", "Alta", "Mais alta (telefone)"][guild.verificationLevel] || "Desconhecida";
     const logsId = getData("logs", guild.id)?.logChannelId;
+    const sensitivePermissions = [
+      PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
+      PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles,
+      PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.BanMembers,
+      PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers
+    ];
+    const unmanageableSensitiveRoles = botMember
+      ? guild.roles.cache.filter((role) =>
+          role.id !== guild.id &&
+          role.position >= botMember.roles.highest.position &&
+          sensitivePermissions.some((permission) => role.permissions.has(permission))
+        ).size
+      : "indisponível";
     const title = sub === "status" ? "Central de segurança" :
       sub === "limites" ? "Limites atualizados" :
       sub === "confiar-bot" ? "Bot adicionado à lista confiável" :
@@ -104,6 +128,7 @@ module.exports = {
         { name: "QUARENTENA", value: config.timeoutMinutes + " minutos", inline: true },
         { name: "ANTI-NUKE", value: config.destructiveLimit + " ações em 10s", inline: true },
         { name: "BOTS CONFIÁVEIS", value: String((config.trustedBotIds || []).length), inline: true },
+        { name: "CARGOS PRIVILEGIADOS ACIMA DO BOT", value: String(unmanageableSensitiveRoles), inline: true },
         { name: "AUTOMOD", value: automodResult ? (automodResult.ok ? "Regras de spam/menções conferidas" : "Não configurado: " + automodResult.reason) : (config.enabled ? "Conferido durante a inicialização" : "Detecção suspensa; regras existentes podem permanecer ativas"), inline: false },
         { name: "CANAL DE ALERTAS", value: logsId ? "<#" + logsId + ">" : "Não configurado — use /configurar-registros", inline: false },
         { name: "PERMISSÕES AUSENTES", value: missing.length ? missing.join(", ") : "Nenhuma permissão essencial ausente.", inline: false }
