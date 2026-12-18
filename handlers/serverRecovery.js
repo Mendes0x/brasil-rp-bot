@@ -43,6 +43,9 @@ function saveState(guildId, patch) {
   return next;
 }
 function serializeRole(role) {
+  if (!role || typeof role !== "object" || !role.id || !role.permissions?.bitfield) {
+    throw new TypeError("Cargo inválido encontrado durante a serialização do backup.");
+  }
   return {
     id: role.id,
     name: role.name,
@@ -55,13 +58,18 @@ function serializeRole(role) {
   };
 }
 function serializeChannel(channel) {
+  if (!channel || typeof channel !== "object" || !channel.id || typeof channel.name !== "string") {
+    throw new TypeError("Canal inválido encontrado durante a serialização do backup.");
+  }
   const overwrites = channel.permissionOverwrites?.cache
-    ? [...channel.permissionOverwrites.cache.values()].map((item) => ({
-        id: item.id,
-        type: item.type,
-        allow: item.allow.bitfield.toString(),
-        deny: item.deny.bitfield.toString()
-      }))
+    ? [...channel.permissionOverwrites.cache.values()]
+        .filter((item) => item && item.id && item.allow?.bitfield !== undefined && item.deny?.bitfield !== undefined)
+        .map((item) => ({
+          id: item.id,
+          type: item.type,
+          allow: item.allow.bitfield.toString(),
+          deny: item.deny.bitfield.toString()
+        }))
     : [];
   const result = {
     id: channel.id,
@@ -118,9 +126,18 @@ async function fetchStructure(guild) {
   ]);
   if (rolesResult.status !== "fulfilled") throw new Error("Não foi possível consultar todos os cargos: " + (rolesResult.reason?.code || rolesResult.reason?.message || "erro"));
   if (channelsResult.status !== "fulfilled") throw new Error("Não foi possível consultar todos os canais: " + (channelsResult.reason?.code || channelsResult.reason?.message || "erro"));
-  const roles = [...rolesResult.value.values()].map(serializeRole);
+  const roles = [...rolesResult.value.values()]
+    .filter((role) => role && typeof role === "object" && role.id && role.permissions?.bitfield !== undefined)
+    .map(serializeRole);
   const channels = [...channelsResult.value.values()]
-    .filter((channel) => !channel.isThread?.() && !THREAD_TYPES.has(channel.type))
+    .filter((channel) =>
+      channel &&
+      typeof channel === "object" &&
+      channel.id &&
+      typeof channel.name === "string" &&
+      !THREAD_TYPES.has(channel.type) &&
+      !(typeof channel.isThread === "function" && channel.isThread())
+    )
     .map(serializeChannel);
   return {
     version: 1,
