@@ -353,19 +353,17 @@ async function ensureAutoModeration(guild) {
     for (const spec of specs) {
       const existing = rules.find((rule) => rule.triggerType === spec.triggerType);
       if (existing) {
-        if (existing.name === spec.name) {
+        const ownedByBot = existing.creatorId === guild.client.user.id;
+        if (ownedByBot && existing.name === spec.name) {
           await existing.edit({
             actions,
             enabled: true,
             ...(spec.triggerMetadata ? { triggerMetadata: spec.triggerMetadata } : {}),
             reason: "Atualizar regras próprias do Anti-Raid do Brasil RP"
           });
-        }
-        if (existing.name === spec.name && !existing.enabled) {
-          await existing.setEnabled(true, "Reativar regra própria do Anti-Raid do Brasil RP");
-        }
-        if (existing.name !== spec.name) {
-          conflicts.push("Já existe uma regra " + (spec.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam ? "de spam" : "de menções") + " chamada \"" + existing.name + "\". Ela não foi alterada.");
+        } else {
+          const kind = spec.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam ? "de spam" : "de menções";
+          conflicts.push("Já existe uma regra " + kind + " chamada \"" + existing.name + "\". Ela foi preservada.");
         }
         results.push(existing.name);
         continue;
