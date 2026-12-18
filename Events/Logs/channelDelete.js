@@ -1,3 +1,4 @@
+"use strict";
 const { EmbedBuilder, AuditLogEvent } = require("discord.js");
 const { getData } = require("../Client/dbManager");
 const antiRaid = require("../../handlers/antiRaid");
@@ -7,8 +8,7 @@ module.exports = {
   once: false,
   async execute(channel) {
     if (!channel.guild) return;
-    await antiRaid.handleDestructiveAction(channel.guild, "channel", channel.id);
-
+    await antiRaid.handleAuditAction(channel.guild, "channelDelete", channel.id);
     const config = getData("logs", channel.guild.id);
     if (!config?.logChannelId) return;
     const logChannel = channel.guild.channels.cache.get(config.logChannelId);
