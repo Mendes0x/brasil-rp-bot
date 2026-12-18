@@ -185,9 +185,64 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
     (reverted ? "sim" : "não; revise a hierarquia do bot") + ".\n**Timeout do responsável:** " + (timeout ? "aplicado" : "não aplicado") + ".",
     "role-escalation-" + newRole.id);
 }
+async function ensureAutoModeration(guild) {
+  const me = guild.members.me;
+  if (!me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+    return { ok: false, reason: "permissão Gerenciar servidor ausente" };
+  }
+  const logChannel = logChannelFor(guild);
+  const actions = [{ type: require("discord.js").AutoModerationActionType.BlockMessage }];
+  if (logChannel) {
+    actions.push({
+      type: require("discord.js").AutoModerationActionType.SendAlertMessage,
+      metadata: { channel: logChannel.id }
+    });
+  }
+  const specs = [
+    {
+      name: "BRASIL RP • Bloqueio de spam",
+      triggerType: require("discord.js").AutoModerationRuleTriggerType.Spam,
+      triggerMetadata: undefined
+    },
+    {
+      name: "BRASIL RP • Bloqueio de menções em massa",
+      triggerType: require("discord.js").AutoModerationRuleTriggerType.MentionSpam,
+      triggerMetadata: { mentionTotalLimit: 5, mentionRaidProtectionEnabled: true }
+    }
+  ];
+  try {
+    const rules = await guild.autoModerationRules.fetch();
+    const results = [];
+    for (const spec of specs) {
+      const existing = rules.find((rule) => rule.triggerType === spec.triggerType);
+      if (existing) {
+        results.push(existing.name);
+        continue;
+      }
+      await guild.autoModerationRules.create({
+        name: spec.name,
+        eventType: require("discord.js").AutoModerationRuleEventType.MessageSend,
+        triggerType: spec.triggerType,
+        ...(spec.triggerMetadata ? { triggerMetadata: spec.triggerMetadata } : {}),
+        actions,
+        enabled: true,
+        reason: "Proteção preventiva Anti-Raid do Brasil RP"
+      });
+      results.push(spec.name);
+    }
+    return { ok: true, rules: results, alertChannel: Boolean(logChannel) };
+  } catch (error) {
+    return { ok: false, reason: error?.code || error?.message || "falha ao configurar AutoMod" };
+  }
+}
+
 async function handleStartup(guild) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
+  if (config.enabled) {
+    const automod = await ensureAutoModeration(guild);
+    if (!automod.ok) console.warn("[ANTI-RAID] AutoMod não foi configurado:", automod.reason);
+  }
   if (config.lockdownActive) {
     await activateLockdown(guild, config, "restaurar lockdown persistente após reinicialização").catch((error) => {
       console.warn("[ANTI-RAID] Não foi possível restaurar todas as ações de lockdown:", error?.code || error?.name || "Error");
@@ -199,5 +254,5 @@ async function handleKick(member) { return handleAuditAction(member.guild, "memb
 
 module.exports = {
   configFor, handleJoin, handleAuditAction, handleRolePermissionEscalation,
-  handleStartup, handleBan, handleKick, activateLockdown, deactivateLockdown
+  handleStartup, handleBan, handleKick, activateLockdown, deactivateLockdown, ensureAutoModeration
 };
