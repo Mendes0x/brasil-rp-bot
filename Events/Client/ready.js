@@ -51,7 +51,7 @@ module.exports = {
     require("../../handlers/websiteNotifications")(client);
     client.user.setPresence({
       activities: [{
-        name: "Reforçando a segurança nesse servidor incrível.",
+        name: "😡 Em fúria contra raids | Brasil RP",
         type: ActivityType.Playing
       }],
       status: "online"
