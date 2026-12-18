@@ -46,8 +46,8 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function findAuditEntry(guild, type, targetId, maxAgeMs = 15000) {
-  for (let attempt = 0; attempt < 4; attempt++) {
+async function findAuditEntry(guild, type, targetId, maxAgeMs = 15000, attempts = 4) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const logs = await guild.fetchAuditLogs({ type, limit: 10 }).catch(() => null);
     const now = Date.now();
     const entry = logs?.entries.find((item) => {
@@ -56,7 +56,7 @@ async function findAuditEntry(guild, type, targetId, maxAgeMs = 15000) {
       return resolvedTargetId === targetId && age >= 0 && age <= maxAgeMs;
     });
     if (entry) return entry;
-    if (attempt < 3) await wait(350);
+    if (attempt < attempts - 1) await wait(350);
   }
   return null;
 }
@@ -123,14 +123,15 @@ async function handleJoinLocked(member) {
   const now = Date.now();
   const trustedBots = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
   const trustedMembers = Array.isArray(config.trustedMemberIds) ? config.trustedMemberIds : [];
-  if (!member.user.bot && trustedMembers.includes(member.id)) return false;
-  if (member.user.bot && !trustedBots.includes(member.id)) {
+  if (member.user.bot) {
+    if (trustedBots.includes(member.id)) return Boolean(config.lockdownActive);
     const result = await quarantineMember(member, config, "Anti-Raid: bot não consta na lista de aplicativos autorizados");
     await sendAlert(guild, "BOT NÃO AUTORIZADO BLOQUEADO",
       "Um bot recém-adicionado foi detectado: <@" + member.id + ">.\n**Ação:** " + result + ".\nPara permitir um bot legítimo, o proprietário deve cadastrar seu ID em /antiraid confiar-bot antes de adicioná-lo.",
       "untrusted-bot-" + member.id);
     return true;
   }
+  if (trustedMembers.includes(member.id)) return Boolean(config.lockdownActive);
   const windowMs = Math.max(5000, Math.min(30000, (Number(config.joinWindowSeconds) || 10) * 1000));
   const history = (JOIN_WINDOWS.get(guild.id) || []).filter((entry) => now - entry.at <= windowMs);
   history.push({ id: member.id, at: now, bot: member.user.bot });
@@ -266,8 +267,9 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID || !configFor(guild.id).enabled) return;
   const sensitive = [
     PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild, PermissionFlagsBits.ManageChannels,
-    PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.BanMembers,
-    PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers
+    PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageMessages,
+    PermissionFlagsBits.ManageThreads, PermissionFlagsBits.BanMembers, PermissionFlagsBits.KickMembers,
+    PermissionFlagsBits.ModerateMembers
   ];
   const gained = sensitive.filter((permission) => !oldRole.permissions.has(permission) && newRole.permissions.has(permission));
   if (!gained.length) return;
@@ -452,7 +454,15 @@ async function handleStartup(guild) {
   }
 }
 async function handleBan(guild, userId) { return handleAuditAction(guild, "memberBan", userId); }
-async function handleKick(member) { return handleAuditAction(member.guild, "memberKick", member.id); }
+async function handleKick(member) {
+  const guild = member.guild;
+  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
+  const config = configFor(guild.id);
+  if (!config.enabled) return;
+  // A memberRemove event also fires on voluntary leaves; keep this a single audit query.
+  const entry = await findAuditEntry(guild, AuditLogEvent.MemberKick, member.id, 5000, 1);
+  return processAuditEntry(guild, entry, "memberKick", config);
+}
 
 module.exports = {
   configFor, handleJoin, handleAuditAction, handleWebhookUpdate, handleRolePermissionEscalation,
