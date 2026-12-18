@@ -14,7 +14,7 @@ module.exports = {
       AuditLogEvent.MemberKick,
       member.id,
       10000,
-      2
+      4
     );
     if (!entry || entry.target?.id !== member.id) return;
     await recovery.handleMemberRemove(member, entry);
