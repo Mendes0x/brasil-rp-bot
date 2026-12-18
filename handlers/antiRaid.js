@@ -300,6 +300,7 @@ async function ensureAutoModeration(guild) {
   try {
     const rules = await guild.autoModerationRules.fetch();
     const results = [];
+    const conflicts = [];
     for (const spec of specs) {
       const existing = rules.find((rule) => rule.triggerType === spec.triggerType);
       if (existing) {
@@ -310,6 +311,12 @@ async function ensureAutoModeration(guild) {
             ...(spec.triggerMetadata ? { triggerMetadata: spec.triggerMetadata } : {}),
             reason: "Atualizar regras próprias do Anti-Raid do Brasil RP"
           });
+        }
+        if (existing.name === spec.name && !existing.enabled) {
+          await existing.setEnabled(true, "Reativar regra própria do Anti-Raid do Brasil RP");
+        }
+        if (existing.name !== spec.name) {
+          conflicts.push("Já existe uma regra " + (spec.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam ? "de spam" : "de menções") + " chamada \"" + existing.name + "\". Ela não foi alterada.");
         }
         results.push(existing.name);
         continue;
@@ -325,16 +332,49 @@ async function ensureAutoModeration(guild) {
       });
       results.push(spec.name);
     }
-    return { ok: true, rules: results, alertChannel: Boolean(logChannel) };
+    return { ok: conflicts.length === 0, rules: results, conflicts, reason: conflicts.join(" ") || null, alertChannel: Boolean(logChannel) };
   } catch (error) {
     return { ok: false, reason: error?.code || error?.message || "falha ao configurar AutoMod" };
+  }
+}
+
+async function disableAutoModeration(guild) {
+  try {
+    const rules = await guild.autoModerationRules.fetch();
+    const ownedNames = new Set(["BRASIL RP • Bloqueio de spam", "BRASIL RP • Bloqueio de menções em massa"]);
+    const owned = rules.filter((rule) => ownedNames.has(rule.name));
+    const outcomes = await Promise.allSettled(owned.map((rule) => rule.setEnabled(false, "Desativado pelo proprietário via Anti-Raid")));
+    const failures = outcomes.filter((item) => item.status === "rejected");
+    return { ok: failures.length === 0, disabled: owned.length - failures.length, failed: failures.length };
+  } catch (error) {
+    return { ok: false, disabled: 0, failed: 0, reason: error?.code || error?.message || "falha ao desativar AutoMod" };
+  }
+}
+
+async function getAutoModerationStatus(guild) {
+  try {
+    const rules = await guild.autoModerationRules.fetch();
+    const ownNames = ["BRASIL RP • Bloqueio de spam", "BRASIL RP • Bloqueio de menções em massa"];
+    const owned = ownNames.map((name) => rules.find((rule) => rule.name === name) || null);
+    const conflicts = [
+      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam && rule.name !== ownNames[0]),
+      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.MentionSpam && rule.name !== ownNames[1])
+    ].filter(Boolean);
+    return {
+      ok: true,
+      active: owned.filter((rule) => rule?.enabled).length,
+      total: owned.filter(Boolean).length,
+      conflicts: conflicts.map((rule) => rule.name)
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.code || error?.message || "não foi possível consultar as regras" };
   }
 }
 
 async function handleStartup(guild) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (config.enabled) {
+  if (config.enabled || config.lockdownActive) {
     const automod = await ensureAutoModeration(guild);
     if (!automod.ok) console.warn("[ANTI-RAID] AutoMod não foi configurado:", automod.reason);
   }
@@ -349,5 +389,6 @@ async function handleKick(member) { return handleAuditAction(member.guild, "memb
 
 module.exports = {
   configFor, handleJoin, handleAuditAction, handleRolePermissionEscalation,
-  handleStartup, handleBan, handleKick, handleMemberRoleEscalation, activateLockdown, deactivateLockdown, ensureAutoModeration, findAuditEntry
+  handleStartup, handleBan, handleKick, handleMemberRoleEscalation, activateLockdown, deactivateLockdown,
+  ensureAutoModeration, disableAutoModeration, getAutoModerationStatus, findAuditEntry
 };
