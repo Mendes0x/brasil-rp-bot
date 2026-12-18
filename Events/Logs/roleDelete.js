@@ -10,9 +10,14 @@ module.exports = {
     const config = getData("logs", role.guild.id);
     if (!config?.logChannelId) return;
     const logChannel = role.guild.channels.cache.get(config.logChannelId);
-    if (!logChannel) return;
-    const logs = await role.guild.fetchAuditLogs({ limit: 1, type: AuditLogEvent.RoleDelete }).catch(() => null);
-    const entry = logs?.entries.first();
+    if (!logChannel?.isTextBased()) return;
+    const logs = await role.guild.fetchAuditLogs({ limit: 10, type: AuditLogEvent.RoleDelete }).catch(() => null);
+    const now = Date.now();
+    const entry = logs?.entries.find((item) => {
+      const targetId = item.target?.id || item.targetId;
+      const age = now - item.createdTimestamp;
+      return targetId === role.id && age >= 0 && age <= 10000;
+    });
     const executor = entry?.executor ? "<@" + entry.executor.id + ">" : "Não identificado";
     const embed = new EmbedBuilder().setTitle("Cargo excluído")
       .setDescription("O cargo **" + role.name + "** foi removido.")
