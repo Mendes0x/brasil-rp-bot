@@ -41,7 +41,8 @@ async function activateLockdown(guild, config, reason) {
   if (!config.lockdownActive) config.previousVerificationLevel = guild.verificationLevel;
   config.lockdownActive = true;
   save(guild.id, config);
-  const incidentUntil = new Date(Date.now() + 60 * 60 * 1000);
+  // Discord allows incident actions for up to 24 hours. Keep them active for the full lockdown window.
+  const incidentUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const operations = [
     guild.setIncidentActions({ invitesDisabledUntil: incidentUntil, dmsDisabledUntil: incidentUntil })
   ];
@@ -82,7 +83,7 @@ async function quarantineMember(member, config, reason) {
     return "membro administrativo preservado para revisão";
   }
   if (!member.moderatable) return "membro não moderável: confira hierarquia e permissão Moderar membros";
-  const minutes = Math.max(1, Math.min(60, Number(config.timeoutMinutes) || 15));
+  const minutes = config.lockdownActive ? 60 : Math.max(1, Math.min(60, Number(config.timeoutMinutes) || 15));
   return await member.timeout(minutes * 60000, reason).then(() => "usuário em quarentena").catch(() => "falha ao aplicar quarentena");
 }
 async function handleJoinLocked(member) {
@@ -208,6 +209,60 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
     (reverted ? "sim" : "não; revise a hierarquia do bot") + ".\n**Timeout do responsável:** " + (timeout ? "aplicado" : "não aplicado") + ".",
     "role-escalation-" + newRole.id);
 }
+
+async function handleMemberRoleEscalation(oldMember, newMember) {
+  const guild = newMember.guild;
+  if (!guild || guild.id !== ALLOWED_GUILD_ID || !configFor(guild.id).enabled) return;
+  if (newMember.id === guild.ownerId) return;
+
+  const sensitive = [
+    PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
+    PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles,
+    PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.BanMembers,
+    PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers,
+    PermissionFlagsBits.MentionEveryone
+  ];
+  const addedRoles = newMember.roles.cache.filter((role) =>
+    !oldMember.roles.cache.has(role.id) &&
+    sensitive.some((permission) => role.permissions.has(permission))
+  );
+  if (!addedRoles.size) return;
+
+  const entry = await findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, newMember.id);
+  if (entry?.executor?.id === guild.ownerId) return;
+
+  const roleIds = [...addedRoles.keys()];
+  const removed = await newMember.roles.remove(
+    roleIds,
+    "Anti-Raid: concessão de cargo com permissões sensíveis sem autorização do proprietário"
+  ).then(() => true).catch(() => false);
+
+  let actorResult = "responsável não identificado no registro de auditoria";
+  if (entry?.executor) {
+    const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
+    if (actor?.moderatable && !actor.permissions.has(PermissionFlagsBits.Administrator)) {
+      const timeout = await actor.timeout(60 * 60 * 1000,
+        "Anti-Raid: concessão não autorizada de cargo privilegiado").then(() => true).catch(() => false);
+      actorResult = timeout ? "responsável recebeu timeout de 1 hora" : "timeout não aplicado; confira a hierarquia";
+    } else if (actor?.permissions.has(PermissionFlagsBits.Administrator)) {
+      actorResult = "responsável possui Administrador; revisão manual necessária";
+    } else {
+      actorResult = "responsável não pôde ser moderado automaticamente";
+    }
+  }
+
+  await sendAlert(
+    guild,
+    "ALERTA CRÍTICO — CARGO PRIVILEGIADO CONCEDIDO",
+    "Membro afetado: <@" + newMember.id + ">\n" +
+    "**Cargos sensíveis:** " + addedRoles.map((role) => role.name).join(", ").slice(0, 900) + "\n" +
+    "**Concessão removida:** " + (removed ? "sim" : "não; confira a hierarquia do bot") + "\n" +
+    "**Responsável:** " + (entry?.executor ? "<@" + entry.executor.id + ">" : "não identificado") + "\n" +
+    "**Ação sobre o responsável:** " + actorResult + ".",
+    "member-role-escalation-" + newMember.id
+  );
+}
+
 async function ensureAutoModeration(guild) {
   const me = guild.members.me;
   if (!me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
@@ -285,5 +340,5 @@ async function handleKick(member) { return handleAuditAction(member.guild, "memb
 
 module.exports = {
   configFor, handleJoin, handleAuditAction, handleRolePermissionEscalation,
-  handleStartup, handleBan, handleKick, activateLockdown, deactivateLockdown, ensureAutoModeration, findAuditEntry
+  handleStartup, handleBan, handleKick, handleMemberRoleEscalation, activateLockdown, deactivateLockdown, ensureAutoModeration, findAuditEntry
 };
