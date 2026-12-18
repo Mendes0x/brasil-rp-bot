@@ -208,6 +208,9 @@ async function handleJoinLocked(member) {
     "\n**Usuários em quarentena:** " + quarantined +
     "\nNovos ingressos serão isolados até um administrador encerrar o lockdown com /antiraid lockdown.",
     "join-raid");
+  await require("./serverRecovery").handleRaid(guild, "entrada coordenada em massa detectada").catch((error) => {
+    console.error("[RECOVERY] Recuperação automática da raid falhou:", error?.code || error?.message || error);
+  });
   return true;
 }
 
@@ -292,10 +295,12 @@ async function processAuditEntry(guild, entry, action, config) {
       await sendAlert(guild, "ALERTA CRÍTICO — ANTI-NUKE DISTRIBUÍDO",
         "**" + guildWindow.length + "** ações administrativas foram detectadas em 10 segundos, executadas por **" + distinctActors.size + "** contas diferentes.\n**Resposta:** lockdown global ativado. Revise imediatamente os registros de auditoria e as contas envolvidas.",
         "anti-nuke-distributed");
+      await require("./serverRecovery").handleRaid(guild, "Anti-Nuke distribuído: ações coordenadas por múltiplas contas");
     } catch (error) {
       await sendAlert(guild, "ALERTA CRÍTICO — ANTI-NUKE DISTRIBUÍDO",
         "Foram detectadas **" + guildWindow.length + "** ações em 10 segundos por **" + distinctActors.size + "** contas. O lockdown não foi totalmente aplicado: " + (error?.code || error?.message || "verifique Gerenciar servidor") + ".",
         "anti-nuke-distributed");
+      await require("./serverRecovery").handleRaid(guild, "Anti-Nuke distribuído com falha parcial no lockdown");
     } finally {
       GUILD_NUKE_IN_PROGRESS.delete(guild.id);
     }
@@ -319,6 +324,7 @@ async function processAuditEntry(guild, entry, action, config) {
     "Responsável: <@" + entry.executor.id + ">\\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\\n" +
     "**Lockdown:** " + lockdownResult + ".\\n**Resposta:** " + actorResult + ".",
     "anti-nuke-" + entry.executor.id);
+  await require("./serverRecovery").handleRaid(guild, "Anti-Nuke individual: ações destrutivas em massa");
   } finally {
     NUKE_IN_PROGRESS.delete(key);
   }
@@ -388,6 +394,7 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
     "**Lockdown:** ativado ou parcialmente aplicado.\\n**Permissões revertidas:** " +
     (reverted ? "sim" : "não; revise a hierarquia do bot") + ".\\n**Ação sobre o responsável:** " + actorResult + ".",
     "role-escalation-" + newRole.id);
+  await require("./serverRecovery").handleRaid(guild, "escalada suspeita de permissões de cargo");
 }
 
 async function handleMemberRoleEscalation(oldMember, newMember) {
@@ -439,6 +446,7 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
     "**Lockdown:** ativado ou parcialmente aplicado.\\n**Ação sobre o responsável:** " + actorResult + ".",
     "member-role-escalation-" + newMember.id
   );
+  await require("./serverRecovery").handleRaid(guild, "concessão suspeita de cargo privilegiado");
 }
 
 async function ensureAutoModeration(guild) {
