@@ -501,8 +501,13 @@ async function createRecoveryInvite(guild) {
 }
 async function sendRecoveryInvites(guild) {
   const state = stateFor(guild.id);
+  const inviteExpired = !state.recoveryInvite?.expiresAt ||
+    new Date(state.recoveryInvite.expiresAt).getTime() <= Date.now();
   const pending = state.removedMembers.filter((item) =>
-    item.recoveryEligible && (item.action === "kick" || item.action === "ban") && !item.returnedAt && !item.dmSentAt
+    item.recoveryEligible &&
+    (item.action === "kick" || item.action === "ban") &&
+    !item.returnedAt &&
+    (!item.dmSentAt || inviteExpired)
   );
   if (!pending.length) {
     return {
@@ -514,9 +519,14 @@ async function sendRecoveryInvites(guild) {
   const eligible = [];
   let stillBanned = 0;
   for (const record of pending) {
-    const banned = await guild.bans.fetch(record.id).then(() => true).catch(() => false);
-    if (banned) {
-      record.dmError = "STILL_BANNED";
+    const banCheck = await guild.bans.fetch(record.id)
+      .then(() => ({ banned: true, unknown: false }))
+      .catch((error) => {
+        if (error?.code === 10026 || error?.status === 404) return { banned: false, unknown: false };
+        return { banned: true, unknown: true };
+      });
+    if (banCheck.banned) {
+      record.dmError = banCheck.unknown ? "BAN_STATUS_UNKNOWN" : "STILL_BANNED";
       stillBanned++;
     } else {
       eligible.push(record);
