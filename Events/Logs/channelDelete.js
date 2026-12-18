@@ -1,38 +1,26 @@
 const { EmbedBuilder, AuditLogEvent } = require("discord.js");
 const { getData } = require("../Client/dbManager");
+const antiRaid = require("../../handlers/antiRaid");
 
 module.exports = {
   name: "channelDelete",
   once: false,
   async execute(channel) {
-    if (!channel.guild) return; // ignore DM channels
+    if (!channel.guild) return;
+    await antiRaid.handleDestructiveAction(channel.guild, "channel", channel.id);
 
     const config = getData("logs", channel.guild.id);
-    if (!config || !config.logChannelId) return; // no log channel configured for this guild
-
+    if (!config?.logChannelId) return;
     const logChannel = channel.guild.channels.cache.get(config.logChannelId);
-    if (!logChannel) return; // configured channel no longer exists
-
-    const fetchedLogs = await channel.guild
-      .fetchAuditLogs({
-        limit: 1,
-        type: AuditLogEvent.ChannelDelete,
-      })
-      .catch(() => null);
-
-    const logEntry = fetchedLogs ? fetchedLogs.entries.first() : null;
-
-    const executor = logEntry ? logEntry.executor : "Não identificado"; // who deleted the channel
-
+    if (!logChannel) return;
+    const fetchedLogs = await channel.guild.fetchAuditLogs({ limit: 1, type: AuditLogEvent.ChannelDelete }).catch(() => null);
+    const logEntry = fetchedLogs?.entries.first();
+    const executor = logEntry?.executor ? "<@" + logEntry.executor.id + ">" : "Não identificado";
     const embed = new EmbedBuilder()
-      .setTitle("🗑️ Canal excluído")
-      .addFields(
-        { name: "Excluído por", value: `${executor}`, inline: true }, // fixed typo: "byy" -> "by"
-        { name: "ID do canal", value: `\`\`${channel.id}\`\``, inline: true }, // channel object no longer exists, show ID instead
-      )
-      .setColor("Red")
-      .setTimestamp();
-
-    logChannel.send({ embeds: [embed] }).catch(() => null);
+      .setTitle("Canal excluído")
+      .setDescription("Um canal foi removido do servidor.")
+      .addFields({ name: "Excluído por", value: executor, inline: true }, { name: "ID do canal", value: channel.id, inline: true })
+      .setColor(0xDC2626).setTimestamp();
+    logChannel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
   },
 };
