@@ -391,7 +391,7 @@ async function disableAutoModeration(guild) {
   try {
     const rules = await guild.autoModerationRules.fetch();
     const ownedNames = new Set(["BRASIL RP • Bloqueio de spam", "BRASIL RP • Bloqueio de menções em massa"]);
-    const owned = rules.filter((rule) => ownedNames.has(rule.name));
+    const owned = rules.filter((rule) => ownedNames.has(rule.name) && rule.creatorId === guild.client.user.id);
     const outcomes = await Promise.allSettled(owned.map((rule) => rule.setEnabled(false, "Desativado pelo proprietário via Anti-Raid")));
     const failures = outcomes.filter((item) => item.status === "rejected");
     return { ok: failures.length === 0, disabled: owned.length - failures.length, failed: failures.length };
@@ -404,10 +404,10 @@ async function getAutoModerationStatus(guild) {
   try {
     const rules = await guild.autoModerationRules.fetch();
     const ownNames = ["BRASIL RP • Bloqueio de spam", "BRASIL RP • Bloqueio de menções em massa"];
-    const owned = ownNames.map((name) => rules.find((rule) => rule.name === name) || null);
+    const owned = ownNames.map((name) => rules.find((rule) => rule.name === name && rule.creatorId === guild.client.user.id) || null);
     const conflicts = [
-      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam && rule.name !== ownNames[0]),
-      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.MentionSpam && rule.name !== ownNames[1])
+      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam && !(rule.creatorId === guild.client.user.id && rule.name === ownNames[0])),
+      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.MentionSpam && !(rule.creatorId === guild.client.user.id && rule.name === ownNames[1]))
     ].filter(Boolean);
     return {
       ok: true,
