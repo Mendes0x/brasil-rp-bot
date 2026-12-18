@@ -3,6 +3,10 @@ const {
   PermissionFlagsBits,
   EmbedBuilder,
   MessageFlags,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ComponentType,
 } = require("discord.js");
 const { getData, setData } = require("../../Events/Client/dbManager");
 const GLOBAL_KEY = "GLOBAL"; // single shared key, blacklist isn't per-guild
@@ -33,7 +37,9 @@ module.exports = {
           opt
             .setName("motivo")
             .setDescription("Motivo do bloqueio.")
-            .setRequired(true),
+            .setRequired(true)
+            .setMinLength(3)
+            .setMaxLength(900),
         )
         .addStringOption((opt) =>
           opt
@@ -52,7 +58,8 @@ module.exports = {
         .addStringOption((opt) =>
           opt
             .setName("prova")
-            .setDescription("Link de imagem ou vídeo como prova (opcional).")
+            .setDescription("Link HTTP(S) de imagem ou vídeo como prova (opcional).")
+            .setMaxLength(1000)
             .setRequired(false),
         ),
     )
@@ -81,7 +88,10 @@ module.exports = {
     }
 
     const subcommand = interaction.options.getSubcommand();
-    const database = getData("blacklist", GLOBAL_KEY) || { users: {} };
+    const database = getData("blacklist", GLOBAL_KEY) || {};
+    database.users = database.users && typeof database.users === "object" && !Array.isArray(database.users)
+      ? database.users
+      : {};
 
     // ── ADD ────────────────────────────────────────────────
     if (subcommand === "adicionar") {
@@ -101,7 +111,8 @@ module.exports = {
 
       if (proof) {
         try {
-          new URL(proof); // validate it's a real URL before saving/sending
+          const parsedProof = new URL(proof);
+          if (!["http:", "https:"].includes(parsedProof.protocol)) throw new Error("INVALID_PROTOCOL");
         } catch {
           return interaction.reply({
             content: `❌ **Link inválido**\n> A prova precisa ser um link válido iniciado por **http** ou **https**.`,
@@ -204,7 +215,9 @@ module.exports = {
           })
           .setTimestamp();
 
-        await logsChannel.send({ embeds: [logEmbed] });
+        await logsChannel.send({ embeds: [logEmbed], allowedMentions: { parse: [] } }).catch((error) => {
+          console.warn("[BLACKLIST] Não foi possível enviar o registro:", error?.code || error?.name || "Error");
+        });
       }
 
       // ── Reply to the admin ─────────────────────────────────
@@ -340,41 +353,100 @@ module.exports = {
 
       if (entries.length === 0) {
         return interaction.reply({
-          content: `✅ **Lista de bloqueio vazia**\n> Não há usuários bloqueados no momento.`,
+          content: `✅ **Lista de bloqueio vazia**\\n> Não há usuários bloqueados no momento.`,
           flags: MessageFlags.Ephemeral,
         });
       }
 
-      const list = entries
-        .map(([id, info], i) => {
-          const expiresText = info.expiresAt
-            ? `<t:${Math.floor(info.expiresAt / 1000)}:R>`
-            : "🔒 Permanente";
+      const formattedEntries = entries.map(([id, rawInfo], index) => {
+        const info = rawInfo && typeof rawInfo === "object" ? rawInfo : {};
+        const expiresAt = Number(info.expiresAt);
+        const expiresText = Number.isFinite(expiresAt) && expiresAt > 0
+          ? `<t:${Math.floor(expiresAt / 1000)}:R>`
+          : "🔒 Permanente";
+        const reason = String(info.reason || "Não informado").slice(0, 800);
+        const duration = String(info.durationLabel || "Não informada").slice(0, 80);
+        const proof = typeof info.proof === "string" && info.proof
+          ? `> 🔗 **Prova:** [Ver aqui](${info.proof.slice(0, 900)})`
+          : "> 🔗 **Prova:** Não fornecida";
 
-          return [
-            `**${i + 1}.** <@${id}> — \`${id}\``,
-            `> 📝 **Motivo:** ${info.reason}`,
-            `> ⏳ **Duração:** ${info.durationLabel} — Expira em: ${expiresText}`,
-            info.proof
-              ? `> 🔗 **Prova:** [Ver aqui](${info.proof})`
-              : `> 🔗 **Prova:** Não fornecida`,
-          ].join("\n");
-        })
-        .join("\n\n"); // blank line between each entry
+        return [
+          `**${index + 1}.** <@${id}> — \`${id}\``,
+          `> 📝 **Motivo:** ${reason}`,
+          `> ⏳ **Duração:** ${duration} — Expira em: ${expiresText}`,
+          proof,
+        ].join("\\n");
+      });
 
-      const listEmbed = new EmbedBuilder()
-        .setColor(0xff0000)
-        .setTitle(
-          `🚫 Lista de bloqueio — ${entries.length} usuário(s) bloqueado(s)`,
-        )
-        .setDescription(list)
+      const pages = [];
+      let pageItems = [];
+      let pageLength = 0;
+      for (const entry of formattedEntries) {
+        const addition = entry.length + (pageItems.length ? 2 : 0);
+        if (pageItems.length && pageLength + addition > 3500) {
+          pages.push(pageItems.join("\\n\\n"));
+          pageItems = [];
+          pageLength = 0;
+        }
+        pageItems.push(entry);
+        pageLength += entry.length + (pageItems.length > 1 ? 2 : 0);
+      }
+      if (pageItems.length) pages.push(pageItems.join("\\n\\n"));
+
+      let pageIndex = 0;
+      const renderPage = () => new EmbedBuilder()
+        .setColor(0xDC2626)
+        .setTitle(`Lista de bloqueio — ${entries.length} usuário(s)`)
+        .setDescription(pages[pageIndex])
         .setFooter({
-          text: "Sistema de lista de bloqueio",
+          text: `Página ${pageIndex + 1}/${pages.length} • Sistema de lista de bloqueio`,
           iconURL: client.user.displayAvatarURL(),
         })
         .setTimestamp();
 
-      return interaction.reply({ embeds: [listEmbed], flags: MessageFlags.Ephemeral });
+      const renderButtons = (disabled = false) => pages.length > 1
+        ? [new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId("blacklist-page-" + interaction.id + "-prev")
+              .setLabel("Anterior")
+              .setStyle(ButtonStyle.Secondary)
+              .setDisabled(disabled || pageIndex === 0),
+            new ButtonBuilder()
+              .setCustomId("blacklist-page-" + interaction.id + "-next")
+              .setLabel("Próxima")
+              .setStyle(ButtonStyle.Secondary)
+              .setDisabled(disabled || pageIndex >= pages.length - 1),
+          )]
+        : [];
+
+      await interaction.reply({
+        embeds: [renderPage()],
+        components: renderButtons(),
+        flags: MessageFlags.Ephemeral,
+        allowedMentions: { parse: [] },
+      });
+
+      if (pages.length > 1) {
+        const reply = await interaction.fetchReply();
+        const collector = reply.createMessageComponentCollector({
+          componentType: ComponentType.Button,
+          time: 120000,
+          filter: (component) => component.user.id === interaction.user.id,
+        });
+        collector.on("collect", async (component) => {
+          pageIndex = component.customId.endsWith("-next")
+            ? Math.min(pages.length - 1, pageIndex + 1)
+            : Math.max(0, pageIndex - 1);
+          await component.update({
+            embeds: [renderPage()],
+            components: renderButtons(),
+          }).catch(() => null);
+        });
+        collector.on("end", () => {
+          interaction.editReply({ components: renderButtons(true) }).catch(() => null);
+        });
+      }
+      return;
     }
   },
 };
