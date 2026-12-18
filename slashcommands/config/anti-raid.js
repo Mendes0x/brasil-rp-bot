@@ -138,13 +138,18 @@ module.exports = {
     const automodStatus = sub === "status" ? await antiRaid.getAutoModerationStatus(guild) : null;
     const automodLabel = automodStatus
       ? (automodStatus.ok
-          ? automodStatus.active + "/" + automodStatus.total + " regras próprias ativas" + (automodStatus.conflicts.length ? "; conflito: " + automodStatus.conflicts.join(", ") : "")
+          ? automodStatus.active + "/" + automodStatus.total + " regras de AutoMod ativas" +
+            (automodStatus.preserved?.length ? "; regras preexistentes preservadas: " + automodStatus.preserved.join(", ") : "") +
+            (automodStatus.conflicts.length ? "; revisão necessária: " + automodStatus.conflicts.join(", ") : "")
           : "Consulta falhou: " + automodStatus.reason)
       : automodResult
         ? (automodResult.reason
             ? automodResult.reason
             : automodResult.ok
-              ? (automodResult.disabled !== undefined ? automodResult.disabled + " regras próprias desativadas" : "Regras próprias conferidas/ativadas")
+              ? (automodResult.disabled !== undefined
+                  ? automodResult.disabled + " regras próprias desativadas"
+                  : "Regras de AutoMod conferidas/ativadas" +
+                    (automodResult.preserved?.length ? "; preexistentes preservadas: " + automodResult.preserved.join(", ") : ""))
               : "Atenção: " + (automodResult.failed + " falhas"))
         : "Consulte /antiraid status";
     const logsId = getData("logs", guild.id)?.logChannelId;
