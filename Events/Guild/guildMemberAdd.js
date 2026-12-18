@@ -1,8 +1,11 @@
 const { getData } = require("../Client/dbManager");
+const antiRaid = require("../../handlers/antiRaid");
 
 module.exports = {
   name: "guildMemberAdd",
   async execute(member) {
+    await antiRaid.handleJoin(member);
+
     const data = getData("autorole", member.guild.id);
     if (!data) return;
 
@@ -17,11 +20,9 @@ module.exports = {
 
     for (const roleId of roles) {
       const role = member.guild.roles.cache.get(roleId);
-      if (!role) continue;
-      if (role.id === member.guild.id) continue;
+      if (!role || role.id === member.guild.id) continue;
       if (role.position >= botMember.roles.highest.position) continue;
       if (role.permissions.has("Administrator")) continue;
-
       try {
         await member.roles.add(role, "Cargo automático configurado");
       } catch (error) {
