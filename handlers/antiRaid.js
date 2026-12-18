@@ -1,318 +1,201 @@
 "use strict";
-const {
-  EmbedBuilder,
-  AuditLogEvent,
-  PermissionFlagsBits,
-  GuildVerificationLevel
-} = require("discord.js");
+const { EmbedBuilder, AuditLogEvent, PermissionFlagsBits, GuildVerificationLevel } = require("discord.js");
 const { getData, setData } = require("../Events/Client/dbManager");
-
 const ALLOWED_GUILD_ID = "1553816565223530606";
 const JOIN_WINDOWS = new Map();
-const DESTRUCTIVE_WINDOWS = new Map();
+const ACTION_WINDOWS = new Map();
 const PROCESSED_AUDIT = new Set();
 const PROCESSED_JOIN = new Map();
 const ALERT_COOLDOWN = new Map();
 
 function defaults() {
-  return {
-    enabled: true,
-    joinLimit: 4,
-    joinWindowSeconds: 10,
-    timeoutMinutes: 15,
-    destructiveLimit: 3,
-    lockdownActive: false,
-    previousVerificationLevel: null,
-    trustedBotIds: []
-  };
+  return { enabled: true, joinLimit: 4, joinWindowSeconds: 10, timeoutMinutes: 15, destructiveLimit: 3, lockdownActive: false, previousVerificationLevel: null, trustedBotIds: [] };
 }
 function configFor(guildId) {
   return { ...defaults(), ...(getData("anti-raid", guildId) || {}) };
 }
-function saveConfig(guildId, config) {
-  setData("anti-raid", guildId, config);
-}
+function save(guildId, config) { setData("anti-raid", guildId, config); }
 function logChannelFor(guild) {
   const id = getData("logs", guild.id)?.logChannelId;
-  const configured = id ? guild.channels.cache.get(id) : null;
-  if (configured?.isTextBased()) return configured;
+  const channel = id ? guild.channels.cache.get(id) : null;
+  if (channel?.isTextBased()) return channel;
   return guild.systemChannel?.isTextBased() ? guild.systemChannel : null;
 }
-async function sendAlert(guild, title, description, color = 0xDC2626, key = title) {
+async function sendAlert(guild, title, description, key = title) {
   const now = Date.now();
   const cooldownKey = guild.id + ":" + key;
   if (now - (ALERT_COOLDOWN.get(cooldownKey) || 0) < 30000) return;
   ALERT_COOLDOWN.set(cooldownKey, now);
-  if (ALERT_COOLDOWN.size > 500) {
-    for (const [entry, time] of ALERT_COOLDOWN) if (now - time > 60000) ALERT_COOLDOWN.delete(entry);
-  }
   const channel = logChannelFor(guild);
   if (!channel) {
-    console.warn("[ANTI-RAID] Incidente detectado, mas não há canal de registro configurado.");
+    console.warn("[ANTI-RAID] Incidente sem canal de alertas configurado.");
     return;
   }
-  const embed = new EmbedBuilder()
-    .setColor(color)
-    .setTitle(title)
+  const embed = new EmbedBuilder().setColor(0xB91C1C).setTitle(title)
     .setDescription(String(description).slice(0, 4000))
-    .setFooter({ text: "BRASIL RP • CENTRAL DE SEGURANÇA" })
-    .setTimestamp();
-  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch((error) => {
-    console.warn("[ANTI-RAID] Não foi possível publicar o alerta:", error?.code || error?.name || "Error");
-  });
+    .setFooter({ text: "BRASIL RP • CENTRAL DE SEGURANÇA" }).setTimestamp();
+  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
 }
-
 async function activateLockdown(guild, config, reason) {
-  if (!config.lockdownActive) {
-    config.previousVerificationLevel = guild.verificationLevel;
-    config.lockdownActive = true;
-    saveConfig(guild.id, config);
-  }
+  if (!config.lockdownActive) config.previousVerificationLevel = guild.verificationLevel;
+  config.lockdownActive = true;
+  save(guild.id, config);
   if (guild.verificationLevel !== GuildVerificationLevel.VeryHigh) {
-    await guild.setVerificationLevel(
-      GuildVerificationLevel.VeryHigh,
-      "Brasil RP Anti-Raid: " + String(reason || "lockdown de segurança").slice(0, 350)
-    );
+    await guild.setVerificationLevel(GuildVerificationLevel.VeryHigh,
+      "Brasil RP Anti-Raid: " + String(reason || "lockdown").slice(0, 350));
   }
-  return true;
 }
-
 async function deactivateLockdown(guild, config) {
-  const restoreLevel = Number.isInteger(config.previousVerificationLevel)
-    ? config.previousVerificationLevel
-    : GuildVerificationLevel.High;
-  await guild.setVerificationLevel(
-    restoreLevel,
-    "Brasil RP Anti-Raid: lockdown encerrado por administrador"
-  );
+  const restore = Number.isInteger(config.previousVerificationLevel) ? config.previousVerificationLevel : GuildVerificationLevel.High;
+  await guild.setVerificationLevel(restore, "Brasil RP Anti-Raid: lockdown encerrado por administrador");
   config.lockdownActive = false;
   config.previousVerificationLevel = null;
-  saveConfig(guild.id, config);
-  return restoreLevel;
+  save(guild.id, config);
+  return restore;
 }
-
 async function quarantineMember(member, config, reason) {
-  const trustedBots = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
   const now = Date.now();
-  const lastAction = PROCESSED_JOIN.get(member.id) || 0;
-  if (now - lastAction < 60000) return "já analisado";
+  if (now - (PROCESSED_JOIN.get(member.id) || 0) < 60000) return "já analisado";
   PROCESSED_JOIN.set(member.id, now);
-  if (PROCESSED_JOIN.size > 1000) {
-    for (const [id, time] of PROCESSED_JOIN) if (now - time > 3600000) PROCESSED_JOIN.delete(id);
-  }
-
   if (member.id === member.guild.ownerId) return "proprietário preservado";
   if (member.user.bot) {
-    if (trustedBots.includes(member.id)) return "bot confiável preservado";
-    if (!member.kickable) return "bot suspeito não removido: hierarquia/permissões insuficientes";
-    const removed = await member.kick(reason).then(() => true).catch(() => false);
-    return removed ? "bot suspeito expulso" : "falha ao expulsar bot suspeito";
+    if ((config.trustedBotIds || []).includes(member.id)) return "bot confiável preservado";
+    if (!member.kickable) return "bot não removido: confira hierarquia e permissão Expulsar membros";
+    return await member.kick(reason).then(() => "bot suspeito expulso").catch(() => "falha ao expulsar bot");
   }
-
-  if (member.permissions.has(PermissionFlagsBits.Administrator) ||
-      member.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    return "membro com privilégio administrativo preservado para revisão";
+  if (member.permissions.has(PermissionFlagsBits.Administrator) || member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+    return "membro administrativo preservado para revisão";
   }
-  if (!member.moderatable) return "membro não moderável: hierarquia/permissões insuficientes";
-  const duration = Math.max(1, Math.min(60, Number(config.timeoutMinutes) || 15));
-  const applied = await member.timeout(duration * 60000, reason).then(() => true).catch(() => false);
-  return applied ? "membro colocado em quarentena" : "falha ao aplicar quarentena";
+  if (!member.moderatable) return "membro não moderável: confira hierarquia e permissão Moderar membros";
+  const minutes = Math.max(1, Math.min(60, Number(config.timeoutMinutes) || 15));
+  return await member.timeout(minutes * 60000, reason).then(() => "usuário em quarentena").catch(() => "falha ao aplicar quarentena");
 }
-
 async function handleJoin(member) {
   const guild = member.guild;
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return false;
   const config = configFor(guild.id);
   if (!config.enabled && !config.lockdownActive) return false;
-
   const now = Date.now();
-  const windowMs = Math.max(5000, Math.min(30000, Number(config.joinWindowSeconds) * 1000 || 10000));
-  const limit = Math.max(3, Math.min(20, Number(config.joinLimit) || 4));
+  const windowMs = Math.max(5000, Math.min(30000, (Number(config.joinWindowSeconds) || 10) * 1000));
   const history = (JOIN_WINDOWS.get(guild.id) || []).filter((entry) => now - entry.at <= windowMs);
-  history.push({ id: member.id, bot: member.user.bot, at: now });
+  history.push({ id: member.id, at: now, bot: member.user.bot });
   JOIN_WINDOWS.set(guild.id, history.slice(-100));
 
   if (config.lockdownActive) {
-    const result = await quarantineMember(member, config, "Lockdown ativo: novo ingresso exige revisão da equipe");
-    await sendAlert(
-      guild,
-      "LOCKDOWN — NOVO INGRESSO ISOLADO",
-      "Novo membro: <@" + member.id + "> (" + (member.user.bot ? "bot" : "usuário") + ").\n**Ação:** " + result + ".",
-      0xD97706,
-      "lockdown-new-join"
-    );
+    const result = await quarantineMember(member, config, "Lockdown ativo: revisão de novos ingressos");
+    await sendAlert(guild, "LOCKDOWN — NOVO INGRESSO ISOLADO",
+      "Novo ingresso: <@" + member.id + "> (" + (member.user.bot ? "bot" : "usuário") + ").\n**Ação:** " + result + ".",
+      "lockdown-join");
     return true;
   }
+  const threshold = Math.max(3, Math.min(20, Number(config.joinLimit) || 4));
+  if (history.length < threshold) return false;
 
-  if (history.length < limit) return false;
-
-  let lockdownResult = "Lockdown registrado; nível de verificação máximo solicitado.";
+  let lockdownMessage = "verificação máxima solicitada";
   try {
-    await activateLockdown(guild, config, "entrada coordenada de contas detectada");
+    await activateLockdown(guild, config, "entrada coordenada detectada");
   } catch (error) {
-    lockdownResult = "Lockdown registrado, mas não foi possível elevar a verificação: " + (error?.code || error?.message || "permissão ausente");
     config.lockdownActive = true;
-    saveConfig(guild.id, config);
+    save(guild.id, config);
+    lockdownMessage = "não foi possível elevar a verificação: " + (error?.code || error?.message || "permissão Gerenciar servidor ausente");
   }
 
-  const outcomes = [];
-  for (const entry of history) {
-    const joined = await guild.members.fetch(entry.id).catch(() => null);
-    if (!joined) continue;
-    outcomes.push({ id: joined.id, result: await quarantineMember(joined, config, "Proteção Anti-Raid: entrada coordenada detectada") });
+  const results = [];
+  for (const item of history) {
+    const joined = await guild.members.fetch(item.id).catch(() => null);
+    if (joined) results.push({ id: joined.id, result: await quarantineMember(joined, config, "Anti-Raid: onda coordenada de ingressos") });
   }
-
-  const bots = outcomes.filter((entry) => entry.result.includes("bot suspeito expulso")).length;
-  const quarantined = outcomes.filter((entry) => entry.result.includes("quarentena")).length;
-  await sendAlert(
-    guild,
-    "ALERTA CRÍTICO — RAID COORDENADA DETECTADA",
+  const bots = results.filter((item) => item.result === "bot suspeito expulso").length;
+  const quarantined = results.filter((item) => item.result === "usuário em quarentena").length;
+  await sendAlert(guild, "ALERTA CRÍTICO — RAID COORDENADA DETECTADA",
     "**" + history.length + "** contas entraram em " + Math.round(windowMs / 1000) + " segundos.\n" +
-    "**Lockdown:** " + lockdownResult + "\n" +
-    "**Bots removidos:** " + bots + "\n" +
-    "**Usuários em quarentena:** " + quarantined + "\n" +
-    "**Ação contínua:** novos ingressos serão isolados até um administrador encerrar o lockdown com /antiraid lockdown.",
-    0xB91C1C,
-    "join-raid-critical"
-  );
+    "**Lockdown:** " + lockdownMessage + ".\n**Bots removidos:** " + bots +
+    "\n**Usuários em quarentena:** " + quarantined +
+    "\nNovos ingressos serão isolados até um administrador encerrar o lockdown com /antiraid lockdown.",
+    "join-raid");
   return true;
 }
-
-function auditActionFor(actionType) {
-  const actions = {
-    channelDelete: AuditLogEvent.ChannelDelete,
-    roleDelete: AuditLogEvent.RoleDelete,
-    channelCreate: AuditLogEvent.ChannelCreate,
-    roleCreate: AuditLogEvent.RoleCreate,
-    memberBan: AuditLogEvent.MemberBanAdd,
-    memberKick: AuditLogEvent.MemberKick
-  };
-  return actions[actionType] ?? null;
+function auditTypeFor(action) {
+  return {
+    channelDelete: AuditLogEvent.ChannelDelete, roleDelete: AuditLogEvent.RoleDelete,
+    channelCreate: AuditLogEvent.ChannelCreate, roleCreate: AuditLogEvent.RoleCreate,
+    memberBan: AuditLogEvent.MemberBanAdd, memberKick: AuditLogEvent.MemberKick
+  }[action] || null;
 }
-
-async function handleAuditAction(guild, actionType, targetId) {
+async function handleAuditAction(guild, action, targetId) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
   if (!config.enabled) return;
-  const auditType = auditActionFor(actionType);
-  if (!auditType) return;
-
-  const logs = await guild.fetchAuditLogs({ type: auditType, limit: 5 }).catch(() => null);
-  const entry = logs?.entries.find((item) =>
-    item.target?.id === targetId && Date.now() - item.createdTimestamp >= 0 && Date.now() - item.createdTimestamp < 15000
-  );
-  if (!entry?.executor || entry.executor.id === guild.client.user.id || entry.executor.id === guild.ownerId) return;
-  if (PROCESSED_AUDIT.has(entry.id)) return;
+  const type = auditTypeFor(action);
+  if (!type) return;
+  const logs = await guild.fetchAuditLogs({ type, limit: 5 }).catch(() => null);
+  const entry = logs?.entries.find((item) => item.target?.id === targetId &&
+    Date.now() - item.createdTimestamp >= 0 && Date.now() - item.createdTimestamp < 15000);
+  if (!entry?.executor || entry.executor.id === guild.client.user.id || entry.executor.id === guild.ownerId || PROCESSED_AUDIT.has(entry.id)) return;
   PROCESSED_AUDIT.add(entry.id);
   if (PROCESSED_AUDIT.size > 1500) PROCESSED_AUDIT.clear();
-
-  const now = Date.now();
   const key = guild.id + ":" + entry.executor.id;
-  const recent = (DESTRUCTIVE_WINDOWS.get(key) || []).filter((item) => now - item.at < 10000);
-  recent.push({ at: now, actionType });
-  DESTRUCTIVE_WINDOWS.set(key, recent);
-  const threshold = Math.max(2, Math.min(10, Number(config.destructiveLimit) || 3));
-  if (recent.length < threshold) return;
+  const recent = (ACTION_WINDOWS.get(key) || []).filter((item) => Date.now() - item.at < 10000);
+  recent.push({ at: Date.now(), action });
+  ACTION_WINDOWS.set(key, recent);
+  if (recent.length < Math.max(2, Math.min(10, Number(config.destructiveLimit) || 3))) return;
 
   const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
-  let action = "Revisão administrativa necessária.";
-  if (actor?.moderatable &&
-      !actor.permissions.has(PermissionFlagsBits.Administrator) &&
-      actor.id !== guild.ownerId) {
-    const applied = await actor.timeout(60 * 60 * 1000, "Proteção Anti-Nuke: ações destrutivas em massa").then(() => true).catch(() => false);
-    if (applied) action = "Responsável recebeu timeout de 1 hora.";
-    else action = "Timeout não aplicado; confira a hierarquia e a permissão Moderar Membros.";
+  let result = "Revisão administrativa imediata necessária.";
+  if (actor?.moderatable && !actor.permissions.has(PermissionFlagsBits.Administrator) && actor.id !== guild.ownerId) {
+    result = await actor.timeout(3600000, "Anti-Nuke: ações em massa detectadas").then(() => "responsável recebeu timeout de 1 hora").catch(() => "timeout falhou; revise as permissões");
   } else if (actor?.permissions.has(PermissionFlagsBits.Administrator)) {
-    action = "Responsável possui Administrador; não é possível aplicar timeout com segurança.";
-  } else if (!actor) {
-    action = "Responsável não localizado no servidor; verifique os registros.";
+    result = "responsável possui Administrador; nenhuma punição automática foi aplicada";
   }
-  DESTRUCTIVE_WINDOWS.set(key, []);
-  await sendAlert(
-    guild,
-    "ALERTA CRÍTICO — AÇÕES DESTRUTIVAS EM MASSA",
-    "Responsável: <@" + entry.executor.id + ">\n**Ações detectadas:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.actionType).join(", ") + ").\n**Resposta:** " + action + "\n**Importante:** confira imediatamente o Registro de Auditoria e remova permissões comprometidas.",
-    0xB91C1C,
-    "anti-nuke-" + entry.executor.id
-  );
+  ACTION_WINDOWS.set(key, []);
+  await sendAlert(guild, "ALERTA CRÍTICO — AÇÕES EM MASSA",
+    "Responsável: <@" + entry.executor.id + ">\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\n**Resposta:** " + result + ".",
+    "anti-nuke-" + entry.executor.id);
 }
-
 async function handleRolePermissionEscalation(oldRole, newRole) {
   const guild = newRole.guild;
-  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
-  const config = configFor(guild.id);
-  if (!config.enabled) return;
-
+  if (!guild || guild.id !== ALLOWED_GUILD_ID || !configFor(guild.id).enabled) return;
   const sensitive = [
-    PermissionFlagsBits.Administrator,
-    PermissionFlagsBits.ManageGuild,
-    PermissionFlagsBits.ManageChannels,
-    PermissionFlagsBits.ManageRoles,
-    PermissionFlagsBits.ManageWebhooks,
-    PermissionFlagsBits.BanMembers,
-    PermissionFlagsBits.KickMembers,
-    PermissionFlagsBits.ModerateMembers
+    PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild, PermissionFlagsBits.ManageChannels,
+    PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.BanMembers,
+    PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers
   ];
   const gained = sensitive.filter((permission) => !oldRole.permissions.has(permission) && newRole.permissions.has(permission));
   if (!gained.length) return;
-
   await new Promise((resolve) => setTimeout(resolve, 800));
   const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.RoleUpdate, limit: 5 }).catch(() => null);
-  const entry = logs?.entries.find((item) =>
-    item.target?.id === newRole.id && Date.now() - item.createdTimestamp >= 0 && Date.now() - item.createdTimestamp < 15000
-  );
+  const entry = logs?.entries.find((item) => item.target?.id === newRole.id &&
+    Date.now() - item.createdTimestamp >= 0 && Date.now() - item.createdTimestamp < 15000);
   if (!entry?.executor || entry.executor.id === guild.ownerId || entry.executor.id === guild.client.user.id) return;
-
-  let reverted = false;
-  if (newRole.editable) {
-    reverted = await newRole.setPermissions(oldRole.permissions.bitfield, "Anti-Raid: reversão de concessão sensível não autorizada").then(() => true).catch(() => false);
-  }
+  const reverted = newRole.editable
+    ? await newRole.setPermissions(oldRole.permissions.bitfield, "Anti-Raid: reversão de permissão sensível não autorizada").then(() => true).catch(() => false)
+    : false;
   const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
-  let moderated = false;
-  if (actor?.moderatable && !actor.permissions.has(PermissionFlagsBits.Administrator)) {
-    moderated = await actor.timeout(60 * 60 * 1000, "Anti-Raid: tentativa de escalada de permissões").then(() => true).catch(() => false);
-  }
-  await sendAlert(
-    guild,
-    "ALERTA CRÍTICO — ALTERAÇÃO DE PERMISSÕES",
-    "O cargo <@&" + newRole.id + "> recebeu permissões sensíveis: **" + gained.map((permission) => String(permission)).join(", ") + "**.\n" +
-    "Responsável identificado: <@" + entry.executor.id + ">.\n" +
-    "Permissões revertidas: **" + (reverted ? "sim" : "não; verifique a hierarquia do bot") + "**.\n" +
-    "Responsável colocado em timeout: **" + (moderated ? "sim" : "não") + "**.",
-    0xB91C1C,
-    "role-escalation-" + newRole.id
-  );
+  const timeout = actor?.moderatable && !actor.permissions.has(PermissionFlagsBits.Administrator)
+    ? await actor.timeout(3600000, "Anti-Raid: tentativa de escalada de permissões").then(() => true).catch(() => false)
+    : false;
+  await sendAlert(guild, "ALERTA CRÍTICO — ESCALADA DE PERMISSÕES",
+    "O cargo <@&" + newRole.id + "> recebeu permissões sensíveis.\nResponsável: <@" + entry.executor.id + ">.\n**Permissões revertidas:** " +
+    (reverted ? "sim" : "não; revise a hierarquia do bot") + ".\n**Timeout do responsável:** " + (timeout ? "aplicado" : "não aplicado") + ".",
+    "role-escalation-" + newRole.id);
 }
-
-async function handleBan(guild, userId) {
-  return handleAuditAction(guild, "memberBan", userId);
-}
-async function handleKick(member) {
-  return handleAuditAction(member.guild, "memberKick", member.id);
-}
-
 async function handleStartup(guild) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
   if (!config.enabled && !config.lockdownActive) {
     config.enabled = true;
-    saveConfig(guild.id, config);
+    save(guild.id, config);
   }
   if (config.lockdownActive && guild.verificationLevel !== GuildVerificationLevel.VeryHigh) {
-    await guild.setVerificationLevel(GuildVerificationLevel.VeryHigh, "Anti-Raid: restabelecer lockdown persistente").catch((error) => {
-      console.warn("[ANTI-RAID] Não foi possível restabelecer a verificação máxima:", error?.code || error?.name || "Error");
+    await guild.setVerificationLevel(GuildVerificationLevel.VeryHigh, "Anti-Raid: restaurar lockdown persistente").catch((error) => {
+      console.warn("[ANTI-RAID] Não foi possível restaurar a verificação máxima:", error?.code || error?.name || "Error");
     });
   }
 }
+async function handleBan(guild, userId) { return handleAuditAction(guild, "memberBan", userId); }
+async function handleKick(member) { return handleAuditAction(member.guild, "memberKick", member.id); }
 
 module.exports = {
-  configFor,
-  handleJoin,
-  handleAuditAction,
-  handleRolePermissionEscalation,
-  handleBan,
-  handleKick,
-  handleStartup,
-  activateLockdown,
-  deactivateLockdown
+  configFor, handleJoin, handleAuditAction, handleRolePermissionEscalation,
+  handleStartup, handleBan, handleKick, activateLockdown, deactivateLockdown
 };
