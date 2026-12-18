@@ -43,7 +43,7 @@ function saveState(guildId, patch) {
   return next;
 }
 function serializeRole(role) {
-  if (!role || typeof role !== "object" || !role.id || !role.permissions?.bitfield) {
+  if (!role || typeof role !== "object" || !role.id || role.permissions?.bitfield === undefined || role.permissions?.bitfield === null) {
     throw new TypeError("Cargo inválido encontrado durante a serialização do backup.");
   }
   return {
