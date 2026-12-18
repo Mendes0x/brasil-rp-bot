@@ -447,7 +447,7 @@ async function disableAutoModeration(guild) {
     const owned = rules.filter((rule) => ownedNames.has(rule.name) && rule.creatorId === guild.client.user.id);
     const outcomes = await Promise.allSettled(owned.map((rule) => rule.setEnabled(false, "Desativado pelo proprietário via Anti-Raid")));
     const failures = outcomes.filter((item) => item.status === "rejected");
-    return { ok: failures.length === 0, disabled: owned.length - failures.length, failed: failures.length };
+    return { ok: failures.length === 0, disabled: owned.size - failures.length, failed: failures.length };
   } catch (error) {
     return { ok: false, disabled: 0, failed: 0, reason: error?.code || error?.message || "falha ao desativar AutoMod" };
   }
