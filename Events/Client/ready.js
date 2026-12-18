@@ -49,18 +49,12 @@ module.exports = {
     sendWebsiteStatus();
     setInterval(sendWebsiteStatus, 60000);
     require("../../handlers/websiteNotifications")(client);
-    const activities = [
-      { name: "o Portal Oficial", type: ActivityType.Watching },
-      { name: "a cidadania digital", type: ActivityType.Watching },
-      { name: (client.slashCommands?.size || 0) + " comandos oficiais", type: ActivityType.Playing }
-    ];
-    let activityIndex = 0;
-    const updatePresence = () => {
-      const activity = activities[activityIndex];
-      client.user.setPresence({ activities: [{ name: activity.name, type: activity.type }], status: "online" });
-      activityIndex = (activityIndex + 1) % activities.length;
-    };
-    updatePresence();
-    setInterval(updatePresence, 30000);
+    client.user.setPresence({
+      activities: [{
+        name: "Reforçando a segurança nesse servidor incrível.",
+        type: ActivityType.Playing
+      }],
+      status: "online"
+    });
   }
 };
