@@ -42,6 +42,7 @@ module.exports = {
       });
     }
 
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     let automodResult = null;
     if (sub === "ativar") {
       config.enabled = true;
@@ -64,21 +65,21 @@ module.exports = {
           automodResult = await antiRaid.ensureAutoModeration(guild);
         } else {
           const restored = await antiRaid.deactivateLockdown(guild, config);
-          return interaction.reply({ embeds: [createEmbed({ client, title: "Lockdown encerrado",
+          return interaction.editReply({ embeds: [createEmbed({ client, title: "Lockdown encerrado",
             description: "Nível de verificação restaurado para " + restored + ". A detecção permanece " + (config.enabled ? "ativa" : "desativada") + ".",
-            color: COLORS.success, footer: "BRASIL RP • CENTRAL DE SEGURANÇA" })], flags: MessageFlags.Ephemeral });
+            color: COLORS.success, footer: "BRASIL RP • CENTRAL DE SEGURANÇA" })] });
         }
       } catch (error) {
         config.lockdownActive = true;
         setData("anti-raid", guild.id, config);
-        return interaction.reply({ content: "Não foi possível alterar a verificação. O bot precisa da permissão **Gerenciar servidor**. Erro: " + (error?.code || "permissão insuficiente"), flags: MessageFlags.Ephemeral });
+        return interaction.editReply({ content: "Não foi possível alterar a verificação. O bot precisa da permissão **Gerenciar servidor**. Erro: " + (error?.code || "permissão insuficiente") });
       }
       setData("anti-raid", guild.id, config);
     }
     if (sub === "confiar-bot" || sub === "remover-bot") {
       const botId = interaction.options.getString("id", true).trim();
       if (!/^\d{17,20}$/.test(botId)) {
-        return interaction.reply({ content: "Informe um ID válido do Discord, com 17 a 20 dígitos.", flags: MessageFlags.Ephemeral });
+        return interaction.editReply({ content: "Informe um ID válido do Discord, com 17 a 20 dígitos." });
       }
       config.trustedBotIds = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
       if (sub === "confiar-bot" && !config.trustedBotIds.includes(botId)) config.trustedBotIds.push(botId);
@@ -135,6 +136,6 @@ module.exports = {
       ],
       footer: "BRASIL RP • CENTRAL DE SEGURANÇA"
     });
-    return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+    return interaction.editReply({ embeds: [embed] });
   }
 };
