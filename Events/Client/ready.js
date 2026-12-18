@@ -31,7 +31,12 @@ module.exports = {
         console.error("[GUILD] Não foi possível sair do servidor não autorizado:", error?.code || error?.name || "Error");
       }
     }
-    if (!client.guilds.cache.has(ALLOWED_GUILD_ID)) console.error("[GUILD] O servidor oficial não está disponível.");
+    const officialGuild = client.guilds.cache.get(ALLOWED_GUILD_ID);
+    if (!officialGuild) {
+      console.error("[GUILD] O servidor oficial não está disponível.");
+    } else {
+      await require("../../handlers/antiRaid").handleStartup(officialGuild);
+    }
     await require("../../handlers/slashHandler").loadSlash(client);
     await require("./moonlinkSetup")(client);
     require("./playerStart")(client);
