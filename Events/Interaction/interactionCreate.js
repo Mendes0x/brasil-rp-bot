@@ -91,7 +91,7 @@ async function handleCitizenRegistration(interaction) {
   }
 
   const email = interaction.fields.getTextInputValue("email").trim().toLowerCase();
-  const fullName = interaction.fields.getTextInputValue("fullName").trim().replace(/\\s+/g, " ");
+  const fullName = interaction.fields.getTextInputValue("fullName").trim().replace(/\s+/g, " ");
   let password = interaction.fields.getTextInputValue("password");
   let confirmPassword = interaction.fields.getTextInputValue("confirmPassword");
 
@@ -253,8 +253,8 @@ module.exports = {
           delete users[interaction.user.id];
           setData("blacklist", GLOBAL_KEY, { users });
         } else {
-          const expiresText = entry.expiresAt
-            ? `<t:${Math.floor(Number(entry.expiresAt) / 1000)}:R> (<t:${Math.floor(Number(entry.expiresAt) / 1000)}:F>)`
+          const expiresText = Number.isFinite(expiresAt) && expiresAt > 0
+            ? `<t:${Math.floor(expiresAt / 1000)}:R> (<t:${Math.floor(expiresAt / 1000)}:F>)`
             : "Bloqueio permanente";
           const blockedEmbed = new EmbedBuilder()
             .setColor(0xED4245)
@@ -266,7 +266,7 @@ module.exports = {
             )
             .setFooter({ text: "Se acredita que isso é um engano, entre em contato com a administração." })
             .setTimestamp();
-          return interaction.reply({ embeds: [blockedEmbed], flags: MessageFlags.Ephemeral });
+          return interaction.reply({ embeds: [blockedEmbed], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
         }
       }
 
