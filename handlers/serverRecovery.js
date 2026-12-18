@@ -362,6 +362,8 @@ async function handleRaid(guild, reason = "incidente Anti-Raid") {
       "\n**Cargos recriados:** " + (restoration?.rolesCreated ?? 0) +
       "\n**Itens atualizados:** " + ((restoration?.channelsUpdated ?? 0) + (restoration?.rolesUpdated ?? 0)) +
       "\n**Falhas:** " + (restoration?.errors?.length ?? 0) +
+      "\n**Expulsos aguardando convite:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "kick" && !item.returnedAt).length +
+      "\n**Banidos aguardando revisão:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length +
       "\n**Backup de evidência:** " + forensicBackup.id
     );
     return incident;
