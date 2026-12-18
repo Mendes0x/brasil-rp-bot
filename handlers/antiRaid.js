@@ -295,12 +295,12 @@ async function processAuditEntry(guild, entry, action, config) {
       await sendAlert(guild, "ALERTA CRÍTICO — ANTI-NUKE DISTRIBUÍDO",
         "**" + guildWindow.length + "** ações administrativas foram detectadas em 10 segundos, executadas por **" + distinctActors.size + "** contas diferentes.\n**Resposta:** lockdown global ativado. Revise imediatamente os registros de auditoria e as contas envolvidas.",
         "anti-nuke-distributed");
-      await require("./serverRecovery").handleRaid(guild, "Anti-Nuke distribuído: ações coordenadas por múltiplas contas");
+      await require("./serverRecovery").handleRaid(guild, "Anti-Nuke distribuído: ações coordenadas por múltiplas contas", { actorIds: [...distinctActors] });
     } catch (error) {
       await sendAlert(guild, "ALERTA CRÍTICO — ANTI-NUKE DISTRIBUÍDO",
         "Foram detectadas **" + guildWindow.length + "** ações em 10 segundos por **" + distinctActors.size + "** contas. O lockdown não foi totalmente aplicado: " + (error?.code || error?.message || "verifique Gerenciar servidor") + ".",
         "anti-nuke-distributed");
-      await require("./serverRecovery").handleRaid(guild, "Anti-Nuke distribuído com falha parcial no lockdown");
+      await require("./serverRecovery").handleRaid(guild, "Anti-Nuke distribuído com falha parcial no lockdown", { actorIds: [...distinctActors] });
     } finally {
       GUILD_NUKE_IN_PROGRESS.delete(guild.id);
     }
@@ -324,7 +324,7 @@ async function processAuditEntry(guild, entry, action, config) {
     "Responsável: <@" + entry.executor.id + ">\\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\\n" +
     "**Lockdown:** " + lockdownResult + ".\\n**Resposta:** " + actorResult + ".",
     "anti-nuke-" + entry.executor.id);
-  await require("./serverRecovery").handleRaid(guild, "Anti-Nuke individual: ações destrutivas em massa");
+  await require("./serverRecovery").handleRaid(guild, "Anti-Nuke individual: ações destrutivas em massa", { actorIds: [entry.executor.id] });
   } finally {
     NUKE_IN_PROGRESS.delete(key);
   }
@@ -394,7 +394,7 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
     "**Lockdown:** ativado ou parcialmente aplicado.\\n**Permissões revertidas:** " +
     (reverted ? "sim" : "não; revise a hierarquia do bot") + ".\\n**Ação sobre o responsável:** " + actorResult + ".",
     "role-escalation-" + newRole.id);
-  await require("./serverRecovery").handleRaid(guild, "escalada suspeita de permissões de cargo");
+  await require("./serverRecovery").handleRaid(guild, "escalada suspeita de permissões de cargo", { actorIds: [entry.executor.id] });
 }
 
 async function handleMemberRoleEscalation(oldMember, newMember) {
@@ -446,7 +446,7 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
     "**Lockdown:** ativado ou parcialmente aplicado.\\n**Ação sobre o responsável:** " + actorResult + ".",
     "member-role-escalation-" + newMember.id
   );
-  await require("./serverRecovery").handleRaid(guild, "concessão suspeita de cargo privilegiado");
+  await require("./serverRecovery").handleRaid(guild, "concessão suspeita de cargo privilegiado", { actorIds: entry?.executor?.id ? [entry.executor.id] : [] });
 }
 
 async function ensureAutoModeration(guild) {
