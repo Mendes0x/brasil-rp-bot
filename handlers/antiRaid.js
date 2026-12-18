@@ -6,11 +6,10 @@ const JOIN_WINDOWS = new Map();
 const JOIN_LOCKS = new Map();
 const ACTION_WINDOWS = new Map();
 const PROCESSED_AUDIT = new Set();
-const PROCESSED_JOIN = new Map();
 const ALERT_COOLDOWN = new Map();
 
 function defaults() {
-  return { enabled: true, joinLimit: 4, joinWindowSeconds: 10, timeoutMinutes: 15, destructiveLimit: 3, lockdownActive: false, previousVerificationLevel: null, trustedBotIds: [] };
+  return { enabled: true, joinLimit: 4, joinWindowSeconds: 10, timeoutMinutes: 15, destructiveLimit: 3, lockdownActive: false, previousVerificationLevel: null, trustedBotIds: [], trustedMemberIds: [] };
 }
 function configFor(guildId) {
   return { ...defaults(), ...(getData("anti-raid", guildId) || {}) };
@@ -27,6 +26,11 @@ async function sendAlert(guild, title, description, key = title) {
   const cooldownKey = guild.id + ":" + key;
   if (now - (ALERT_COOLDOWN.get(cooldownKey) || 0) < 30000) return;
   ALERT_COOLDOWN.set(cooldownKey, now);
+  if (ALERT_COOLDOWN.size > 500) {
+    for (const [storedKey, timestamp] of ALERT_COOLDOWN) {
+      if (now - timestamp > 60000) ALERT_COOLDOWN.delete(storedKey);
+    }
+  }
   const channel = logChannelFor(guild);
   if (!channel) {
     console.warn("[ANTI-RAID] Incidente sem canal de alertas configurado.");
@@ -70,19 +74,24 @@ async function deactivateLockdown(guild, config) {
   return restore;
 }
 async function quarantineMember(member, config, reason) {
-  const now = Date.now();
-  if (now - (PROCESSED_JOIN.get(member.id) || 0) < 60000) return "já analisado";
-  PROCESSED_JOIN.set(member.id, now);
   if (member.id === member.guild.ownerId) return "proprietário preservado";
+  if ((config.trustedMemberIds || []).includes(member.id)) return "membro autorizado preservado";
+  if (!member.user.bot && member.communicationDisabledUntilTimestamp && member.communicationDisabledUntilTimestamp > Date.now()) {
+    return "membro já está em quarentena";
+  }
   if (member.user.bot) {
     if ((config.trustedBotIds || []).includes(member.id)) return "bot confiável preservado";
     if (!member.kickable) return "bot não removido: confira hierarquia e permissão Expulsar membros";
     return await member.kick(reason).then(() => "bot suspeito expulso").catch(() => "falha ao expulsar bot");
   }
-  if (member.permissions.has(PermissionFlagsBits.Administrator) || member.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    return "membro administrativo preservado para revisão";
+  if (member.permissions.has(PermissionFlagsBits.Administrator)) {
+    if (!member.kickable) return "conta com Administrador não pode ser expulsa; mova o cargo do bot acima do cargo dela";
+    return await member.kick(reason).then(() => "conta com Administrador expulsa por não estar autorizada").catch(() => "falha ao expulsar conta com Administrador");
   }
-  if (!member.moderatable) return "membro não moderável: confira hierarquia e permissão Moderar membros";
+  if (!member.moderatable) {
+    if (member.kickable) return await member.kick(reason).then(() => "membro privilegiado expulso por não poder ser colocado em quarentena").catch(() => "falha ao expulsar membro privilegiado");
+    return "membro não moderável: confira a hierarquia e as permissões do bot";
+  }
   const minutes = config.lockdownActive ? 60 : Math.max(1, Math.min(60, Number(config.timeoutMinutes) || 15));
   return await member.timeout(minutes * 60000, reason).then(() => "usuário em quarentena").catch(() => "falha ao aplicar quarentena");
 }
@@ -93,6 +102,8 @@ async function handleJoinLocked(member) {
   if (!config.enabled && !config.lockdownActive) return false;
   const now = Date.now();
   const trustedBots = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
+  const trustedMembers = Array.isArray(config.trustedMemberIds) ? config.trustedMemberIds : [];
+  if (!member.user.bot && trustedMembers.includes(member.id)) return false;
   if (member.user.bot && !trustedBots.includes(member.id)) {
     const result = await quarantineMember(member, config, "Anti-Raid: bot não consta na lista de aplicativos autorizados");
     await sendAlert(guild, "BOT NÃO AUTORIZADO BLOQUEADO",
@@ -178,6 +189,11 @@ async function handleAuditAction(guild, action, targetId) {
   const recent = (ACTION_WINDOWS.get(key) || []).filter((item) => Date.now() - item.at < 10000);
   recent.push({ at: Date.now(), action });
   ACTION_WINDOWS.set(key, recent);
+  if (ACTION_WINDOWS.size > 1000) {
+    for (const [storedKey, events] of ACTION_WINDOWS) {
+      if (!events.length || Date.now() - events[events.length - 1].at > 60000) ACTION_WINDOWS.delete(storedKey);
+    }
+  }
   if (recent.length < Math.max(2, Math.min(10, Number(config.destructiveLimit) || 3))) return;
 
   const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
