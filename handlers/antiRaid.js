@@ -41,19 +41,27 @@ async function activateLockdown(guild, config, reason) {
   config.lockdownActive = true;
   save(guild.id, config);
   const incidentUntil = new Date(Date.now() + 60 * 60 * 1000);
-  await guild.setIncidentActions({
-    invitesDisabledUntil: incidentUntil,
-    dmsDisabledUntil: incidentUntil
-  });
+  const operations = [
+    guild.setIncidentActions({ invitesDisabledUntil: incidentUntil, dmsDisabledUntil: incidentUntil })
+  ];
   if (guild.verificationLevel !== GuildVerificationLevel.VeryHigh) {
-    await guild.setVerificationLevel(GuildVerificationLevel.VeryHigh,
-      "Brasil RP Anti-Raid: " + String(reason || "lockdown").slice(0, 350));
+    operations.push(guild.setVerificationLevel(
+      GuildVerificationLevel.VeryHigh,
+      "Brasil RP Anti-Raid: " + String(reason || "lockdown").slice(0, 350)
+    ));
   }
+  const outcomes = await Promise.allSettled(operations);
+  const failures = outcomes.filter((result) => result.status === "rejected");
+  if (failures.length) throw failures[0].reason;
 }
 async function deactivateLockdown(guild, config) {
   const restore = Number.isInteger(config.previousVerificationLevel) ? config.previousVerificationLevel : GuildVerificationLevel.High;
-  await guild.setIncidentActions({ invitesDisabledUntil: null, dmsDisabledUntil: null });
-  await guild.setVerificationLevel(restore, "Brasil RP Anti-Raid: lockdown encerrado por administrador");
+  const outcomes = await Promise.allSettled([
+    guild.setIncidentActions({ invitesDisabledUntil: null, dmsDisabledUntil: null }),
+    guild.setVerificationLevel(restore, "Brasil RP Anti-Raid: lockdown encerrado por administrador")
+  ]);
+  const failures = outcomes.filter((result) => result.status === "rejected");
+  if (failures.length) throw failures[0].reason;
   config.lockdownActive = false;
   config.previousVerificationLevel = null;
   save(guild.id, config);
