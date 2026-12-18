@@ -330,7 +330,7 @@ async function restoreSnapshot(guild, snapshot) {
     RESTORE_IN_PROGRESS.delete(guild.id);
   }
 }
-async function handleRaid(guild, reason = "incidente Anti-Raid") {
+async function handleRaid(guild, reason = "incidente Anti-Raid", options = {}) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID || RAID_IN_PROGRESS.has(guild.id)) return null;
   const state = stateFor(guild.id);
   const lastIncidentAt = state.lastIncident?.at ? new Date(state.lastIncident.at).getTime() : 0;
@@ -338,6 +338,25 @@ async function handleRaid(guild, reason = "incidente Anti-Raid") {
   RAID_IN_PROGRESS.add(guild.id);
   try {
     const forensicBackup = await createBackup(guild, "incident");
+    const currentState = stateFor(guild.id);
+    const hostileActors = new Set(Array.isArray(options.actorIds) ? options.actorIds : []);
+    const trusted = require("./antiRaid").configFor(guild.id);
+    if (hostileActors.size) {
+      const recentCutoff = Date.now() - 10 * 60 * 1000;
+      const marked = currentState.removedMembers.map((record) => {
+        const removedAt = new Date(record.removedAt).getTime();
+        const hostile = record.actorId && hostileActors.has(record.actorId) &&
+          record.actorId !== guild.ownerId &&
+          record.actorId !== guild.client.user.id &&
+          !(trusted.trustedMemberIds || []).includes(record.actorId) &&
+          !(trusted.trustedBotIds || []).includes(record.actorId);
+        if (hostile && removedAt >= recentCutoff && !record.returnedAt) {
+          return { ...record, recoveryEligible: true, recoveryIncidentAt: new Date().toISOString() };
+        }
+        return record;
+      });
+      saveState(guild.id, { removedMembers: marked });
+    }
     const baseline = latestBaseline(stateFor(guild.id));
     let restoration = null;
     let message = "";
@@ -362,8 +381,8 @@ async function handleRaid(guild, reason = "incidente Anti-Raid") {
       "\n**Cargos recriados:** " + (restoration?.rolesCreated ?? 0) +
       "\n**Itens atualizados:** " + ((restoration?.channelsUpdated ?? 0) + (restoration?.rolesUpdated ?? 0)) +
       "\n**Falhas:** " + (restoration?.errors?.length ?? 0) +
-      "\n**Expulsos aguardando convite:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "kick" && !item.returnedAt).length +
-      "\n**Banidos aguardando revisão:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length +
+      "\n**Expulsos aguardando convite:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "kick" && item.recoveryEligible && !item.returnedAt).length +
+      "\n**Banidos aguardando revisão:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "ban" && item.recoveryEligible && !item.returnedAt).length +
       "\n**Backup de evidência:** " + forensicBackup.id
     );
     return incident;
@@ -391,6 +410,7 @@ async function recordRemoval(guild, user, action, auditEntry = null) {
       ? [...user.roles.cache.keys()].filter((id) => id !== guild.id)
       : [],
     dmSentAt: null,
+    recoveryEligible: false,
     returnedAt: null
   };
   if (existingIndex >= 0) members.splice(existingIndex, 1);
@@ -402,7 +422,7 @@ async function handleReturningMember(member) {
   if (!member?.guild || member.guild.id !== ALLOWED_GUILD_ID || member.user.bot) return null;
   const state = stateFor(member.guild.id);
   const records = state.removedMembers.slice();
-  const index = records.findIndex((item) => item.id === member.id && (item.action === "kick" || item.action === "ban") && !item.returnedAt);
+  const index = records.findIndex((item) => item.id === member.id && item.recoveryEligible && (item.action === "kick" || item.action === "ban") && !item.returnedAt);
   if (index < 0) return null;
   const record = records[index];
   const assigned = [];
@@ -483,12 +503,12 @@ async function createRecoveryInvite(guild) {
 async function sendRecoveryInvites(guild) {
   const state = stateFor(guild.id);
   const pending = state.removedMembers.filter((item) =>
-    (item.action === "kick" || item.action === "ban") && !item.returnedAt && !item.dmSentAt
+    item.recoveryEligible && (item.action === "kick" || item.action === "ban") && !item.returnedAt && !item.dmSentAt
   );
   if (!pending.length) {
     return {
       attempted: 0, sent: 0, failed: 0,
-      pendingBans: state.removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length
+      pendingBans: state.removedMembers.filter((item) => item.action === "ban" && item.recoveryEligible && !item.returnedAt).length
     };
   }
 
@@ -574,8 +594,8 @@ async function getStatus(guild) {
   return {
     baseline,
     snapshotCount: state.snapshots.length,
-    pendingKicks: state.removedMembers.filter((item) => item.action === "kick" && !item.returnedAt).length,
-    pendingBans: state.removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length,
+    pendingKicks: state.removedMembers.filter((item) => item.action === "kick" && item.recoveryEligible && !item.returnedAt).length,
+    pendingBans: state.removedMembers.filter((item) => item.action === "ban" && item.recoveryEligible && !item.returnedAt).length,
     lastIncident: state.lastIncident,
     recoveryInvite: state.recoveryInvite
   };
