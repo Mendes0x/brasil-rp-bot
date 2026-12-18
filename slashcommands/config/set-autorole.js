@@ -26,7 +26,7 @@ module.exports = {
     await interaction.deferReply();
     const sub = interaction.options.getSubcommand();
     const guild = interaction.guild;
-    const botMember = guild.members.me;
+    const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
     const userMember = await guild.members.fetch(interaction.user.id).catch(() => null);
     const data = getData("autorole", guild.id) || { users: [], bots: [] };
     data.users = Array.isArray(data.users) ? data.users : [];
@@ -35,6 +35,8 @@ module.exports = {
       client, title: "Não foi possível atualizar os cargos", description, color: COLORS.warning, footer: "BRASIL RP • CONFIGURAÇÕES"
     })] });
     if (sub === "adicionar") {
+      if (!botMember) return replyError("Não consegui consultar as permissões do bot. Tente novamente em instantes.");
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) return replyError("Preciso da permissão **Gerenciar cargos** para atribuir cargos automaticamente.");
       const type = interaction.options.getString("tipo");
       const role = interaction.options.getRole("cargo");
       if (role.id === guild.id) return replyError("O cargo @everyone não pode ser atribuído automaticamente.");
