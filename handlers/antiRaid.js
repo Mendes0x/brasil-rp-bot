@@ -3,6 +3,7 @@ const { EmbedBuilder, AuditLogEvent, PermissionFlagsBits, GuildVerificationLevel
 const { getData, setData } = require("../Events/Client/dbManager");
 const ALLOWED_GUILD_ID = "1553816565223530606";
 const JOIN_WINDOWS = new Map();
+const JOIN_LOCKS = new Map();
 const ACTION_WINDOWS = new Map();
 const PROCESSED_AUDIT = new Set();
 const PROCESSED_JOIN = new Map();
@@ -84,7 +85,7 @@ async function quarantineMember(member, config, reason) {
   const minutes = Math.max(1, Math.min(60, Number(config.timeoutMinutes) || 15));
   return await member.timeout(minutes * 60000, reason).then(() => "usuário em quarentena").catch(() => "falha ao aplicar quarentena");
 }
-async function handleJoin(member) {
+async function handleJoinLocked(member) {
   const guild = member.guild;
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return false;
   const config = configFor(guild.id);
@@ -129,6 +130,24 @@ async function handleJoin(member) {
     "join-raid");
   return true;
 }
+
+async function handleJoin(member) {
+  const guildId = member.guild?.id;
+  if (!guildId) return false;
+  const previous = JOIN_LOCKS.get(guildId) || Promise.resolve();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const tail = previous.then(() => gate);
+  JOIN_LOCKS.set(guildId, tail);
+  await previous;
+  try {
+    return await handleJoinLocked(member);
+  } finally {
+    release();
+    if (JOIN_LOCKS.get(guildId) === tail) JOIN_LOCKS.delete(guildId);
+  }
+}
+
 function auditTypeFor(action) {
   return {
     channelDelete: AuditLogEvent.ChannelDelete, roleDelete: AuditLogEvent.RoleDelete,
@@ -142,9 +161,7 @@ async function handleAuditAction(guild, action, targetId) {
   if (!config.enabled) return;
   const type = auditTypeFor(action);
   if (!type) return;
-  const logs = await guild.fetchAuditLogs({ type, limit: 5 }).catch(() => null);
-  const entry = logs?.entries.find((item) => item.target?.id === targetId &&
-    Date.now() - item.createdTimestamp >= 0 && Date.now() - item.createdTimestamp < 15000);
+  const entry = await findAuditEntry(guild, type, targetId);
   if (!entry?.executor || entry.executor.id === guild.client.user.id || entry.executor.id === guild.ownerId || PROCESSED_AUDIT.has(entry.id)) return;
   PROCESSED_AUDIT.add(entry.id);
   if (PROCESSED_AUDIT.size > 1500) PROCESSED_AUDIT.clear();
@@ -177,9 +194,7 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
   const gained = sensitive.filter((permission) => !oldRole.permissions.has(permission) && newRole.permissions.has(permission));
   if (!gained.length) return;
   await new Promise((resolve) => setTimeout(resolve, 800));
-  const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.RoleUpdate, limit: 5 }).catch(() => null);
-  const entry = logs?.entries.find((item) => item.target?.id === newRole.id &&
-    Date.now() - item.createdTimestamp >= 0 && Date.now() - item.createdTimestamp < 15000);
+  const entry = await findAuditEntry(guild, AuditLogEvent.RoleUpdate, newRole.id);
   if (!entry?.executor || entry.executor.id === guild.ownerId || entry.executor.id === guild.client.user.id) return;
   const reverted = newRole.editable
     ? await newRole.setPermissions(oldRole.permissions.bitfield, "Anti-Raid: reversão de permissão sensível não autorizada").then(() => true).catch(() => false)
@@ -270,5 +285,5 @@ async function handleKick(member) { return handleAuditAction(member.guild, "memb
 
 module.exports = {
   configFor, handleJoin, handleAuditAction, handleRolePermissionEscalation,
-  handleStartup, handleBan, handleKick, activateLockdown, deactivateLockdown, ensureAutoModeration
+  handleStartup, handleBan, handleKick, activateLockdown, deactivateLockdown, ensureAutoModeration, findAuditEntry
 };
