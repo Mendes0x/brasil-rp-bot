@@ -26,6 +26,7 @@ function stateFor(guildId) {
     snapshots: Array.isArray(state.snapshots) ? state.snapshots : [],
     removedMembers: Array.isArray(state.removedMembers) ? state.removedMembers : [],
     roleMap: state.roleMap && typeof state.roleMap === "object" ? state.roleMap : {},
+    channelMap: state.channelMap && typeof state.channelMap === "object" ? state.channelMap : {},
     lastIncident: state.lastIncident || null,
     recoveryInvite: state.recoveryInvite || null
   };
@@ -236,6 +237,9 @@ async function restoreSnapshot(guild, snapshot) {
     await guild.channels.fetch();
 
     const savedRoles = snapshot.roles.slice().sort((a, b) => a.position - b.position);
+    const previousState = stateFor(guild.id);
+    const previousRoleMap = previousState.roleMap || {};
+    const previousChannelMap = previousState.channelMap || {};
     const everyone = savedRoles.find((role) => role.id === guild.id);
     if (everyone && snapshot.everyonePermissions) {
       await guild.roles.everyone.setPermissions(BigInt(snapshot.everyonePermissions), "Brasil RP Recovery: restaurar permissões @everyone")
@@ -244,10 +248,8 @@ async function restoreSnapshot(guild, snapshot) {
 
     for (const saved of savedRoles) {
       if (saved.id === guild.id || saved.managed) continue;
-      let role = guild.roles.cache.get(saved.id);
-      if (!role) {
-        role = guild.roles.cache.find((candidate) => !candidate.managed && candidate.name === saved.name);
-      }
+      let role = guild.roles.cache.get(saved.id) ||
+        (previousRoleMap[saved.id] ? guild.roles.cache.get(previousRoleMap[saved.id]) : null);
       try {
         if (role) {
           await role.edit({
@@ -286,7 +288,7 @@ async function restoreSnapshot(guild, snapshot) {
     }
 
     await guild.roles.fetch();
-    const roleMapping = { ...stateFor(guild.id).roleMap, ...roleMap };
+    const roleMapping = { ...previousRoleMap, ...roleMap };
     const savedChannels = snapshot.channels.slice().sort((a, b) => {
       const ac = a.type === ChannelType.GuildCategory ? 0 : 1;
       const bc = b.type === ChannelType.GuildCategory ? 0 : 1;
@@ -296,8 +298,9 @@ async function restoreSnapshot(guild, snapshot) {
     const channelMap = {};
     for (const saved of savedChannels) {
       try {
-        let channel = guild.channels.cache.get(saved.id);
-        const options = channelOptions(saved, roleMapping, guild, channelMap);
+        let channel = guild.channels.cache.get(saved.id) ||
+          (previousChannelMap[saved.id] ? guild.channels.cache.get(previousChannelMap[saved.id]) : null);
+        const options = channelOptions(saved, roleMapping, guild, { ...previousChannelMap, ...channelMap });
         if (channel) {
           const editOptions = { ...options };
           delete editOptions.type;
@@ -330,7 +333,7 @@ async function restoreSnapshot(guild, snapshot) {
     report.extraChannelsPreserved = guild.channels.cache.filter((channel) =>
       !channel.isThread?.() && !THREAD_TYPES.has(channel.type) && !mappedChannelIds.has(channel.id)
     ).size;
-    saveState(guild.id, { roleMap: roleMapping });
+    saveState(guild.id, { roleMap: roleMapping, channelMap: { ...previousChannelMap, ...channelMap } });
     console.info("[RECOVERY] Restauração concluída.", report);
     return report;
   } finally {
