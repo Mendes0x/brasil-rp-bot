@@ -361,7 +361,7 @@ function registerRecoveryActors(guild, actorIds = []) {
     ...(config.trustedBotIds || [])
   ]);
   const confirmed = actorIds.filter((id) =>
-    typeof id === "string" && /^\\d{17,20}$/.test(id) && !trustedIds.has(id)
+    typeof id === "string" && /^\d{17,20}$/.test(id) && !trustedIds.has(id)
   );
   if (!confirmed.length && !active.length) return false;
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
