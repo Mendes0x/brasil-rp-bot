@@ -470,43 +470,66 @@ async function createRecoveryInvite(guild) {
 }
 async function sendRecoveryInvites(guild) {
   const state = stateFor(guild.id);
-  const pending = state.removedMembers.filter((item) => (item.action === "kick" || item.action === "ban") && !item.returnedAt && !item.dmSentAt);
-  if (!pending.length) return { attempted: 0, sent: 0, failed: 0, pendingBans: state.removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length };
+  const pending = state.removedMembers.filter((item) =>
+    (item.action === "kick" || item.action === "ban") && !item.returnedAt && !item.dmSentAt
+  );
+  if (!pending.length) {
+    return {
+      attempted: 0, sent: 0, failed: 0,
+      pendingBans: state.removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length
+    };
+  }
+
+  const eligible = [];
+  let stillBanned = 0;
+  for (const record of pending) {
+    const banned = await guild.bans.fetch(record.id).then(() => true).catch(() => false);
+    if (banned) {
+      record.dmError = "STILL_BANNED";
+      stillBanned++;
+    } else {
+      eligible.push(record);
+    }
+  }
+  if (!eligible.length) {
+    saveState(guild.id, { removedMembers: state.removedMembers });
+    return {
+      attempted: pending.length,
+      sent: 0,
+      failed: 0,
+      pendingBans: stillBanned,
+      inviteUrl: null
+    };
+  }
+
   const invite = await createRecoveryInvite(guild);
   let sent = 0;
   let failed = 0;
-  for (const record of pending) {
+  for (const record of eligible) {
     try {
-      const banned = await guild.bans.fetch(record.id).then(() => true).catch(() => false);
-      if (banned) {
-        failed++;
-        record.dmError = "STILL_BANNED";
-        continue;
-      }
       const user = await guild.client.users.fetch(record.id);
       await user.send({
         content: "Você foi removido do servidor Brasil RP durante um incidente de segurança. O servidor foi recuperado. Use este convite oficial para retornar: " + invite.url,
         allowedMentions: { parse: [] }
       });
       record.dmSentAt = new Date().toISOString();
+      delete record.dmError;
       sent++;
     } catch (error) {
       failed++;
-      record.dmError = error?.code === 50007 ? "DM_NOT_AVAILABLE" : String(error?.code || error?.message || "SEND_FAILED").slice(0, 100);
+      record.dmError = error?.code === 50007
+        ? "DM_NOT_AVAILABLE"
+        : String(error?.code || error?.message || "SEND_FAILED").slice(0, 100);
     }
     await wait(800);
   }
-  const latest = stateFor(guild.id);
-  const updated = latest.removedMembers.map((item) => {
-    const changed = pending.find((candidate) => candidate.id === item.id && candidate.removedAt === item.removedAt);
-    return changed ? { ...item, dmSentAt: changed.dmSentAt, dmError: changed.dmError } : item;
-  });
-  saveState(guild.id, { removedMembers: updated });
+
+  saveState(guild.id, { removedMembers: state.removedMembers });
   return {
     attempted: pending.length,
     sent,
     failed,
-    pendingBans: latest.removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length,
+    pendingBans: stillBanned,
     inviteUrl: invite.url
   };
 }
