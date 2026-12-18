@@ -194,10 +194,11 @@ function mappedOverwrites(entries, roleMap, guild) {
   for (const item of entries || []) {
     let id = item.id;
     if (item.type === 0) {
-      id = roleMap[id] || (guild.roles.cache.has(id) ? id : null);
+      const mappedId = roleMap[id];
+      id = mappedId && guild.roles.cache.has(mappedId)
+        ? mappedId
+        : (guild.roles.cache.has(id) ? id : null);
       if (!id) continue;
-    } else if (!guild.members.cache.has(id)) {
-      continue;
     }
     result.push({
       id,
@@ -214,8 +215,11 @@ function channelOptions(saved, roleMap, guild, channelMap = {}) {
     type: saved.type,
     permissionOverwrites: mappedOverwrites(saved.permissionOverwrites, roleMap, guild)
   };
+  const mappedParentId = saved.parentId ? channelMap[saved.parentId] : null;
   const parentId = saved.parentId
-    ? (channelMap[saved.parentId] || (guild.channels.cache.has(saved.parentId) ? saved.parentId : null))
+    ? (mappedParentId && guild.channels.cache.has(mappedParentId)
+        ? mappedParentId
+        : (guild.channels.cache.has(saved.parentId) ? saved.parentId : null))
     : null;
   if (parentId) options.parent = parentId;
   const allowed = [
