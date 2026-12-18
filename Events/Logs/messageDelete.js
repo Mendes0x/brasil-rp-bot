@@ -15,15 +15,19 @@ module.exports = {
     if (!logChannel?.isTextBased()) return;
 
     const fetchedLogs = await message.guild.fetchAuditLogs({
-      limit: 1,
+      limit: 10,
       type: AuditLogEvent.MessageDelete,
     }).catch(() => null);
-    const logEntry = fetchedLogs?.entries.first();
-    let executor = "Não identificado";
-
-    if (logEntry?.target?.id === message.author.id && Date.now() - logEntry.createdTimestamp < 5000) {
-      executor = logEntry.executor?.tag || "Não identificado";
-    }
+    const now = Date.now();
+    const logEntry = fetchedLogs?.entries.find((entry) => {
+      const targetId = entry.target?.id || entry.targetId;
+      const age = now - entry.createdTimestamp;
+      const auditChannelId = entry.extra?.channel?.id;
+      return targetId === message.author.id &&
+        age >= 0 && age <= 5000 &&
+        (!auditChannelId || auditChannelId === message.channelId);
+    });
+    const executor = logEntry?.executor?.tag || "Não identificado";
 
     const content = (message.content || "Sem texto").slice(0, 1024);
     const images = message.attachments.filter((attachment) => attachment.contentType?.startsWith("image/"));
