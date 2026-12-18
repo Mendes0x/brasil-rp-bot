@@ -59,7 +59,7 @@ module.exports = {
           opt
             .setName("prova")
             .setDescription("Link HTTP(S) de imagem ou vídeo como prova (opcional).")
-            .setMaxLength(1000)
+            .setMaxLength(850)
             .setRequired(false),
         ),
     )
@@ -164,10 +164,10 @@ module.exports = {
       } catch {} // user may have DMs closed, fail silently
 
       // ── Embed to the logs channel ─────────────────────────────
-      const logsChannel = await client.channels
-        .fetch(ID_CHANEL_LOGS)
-        .catch(() => null);
-      if (logsChannel) {
+      const logsChannel = ID_CHANEL_LOGS
+        ? await client.channels.fetch(ID_CHANEL_LOGS).catch(() => null)
+        : null;
+      if (logsChannel?.isTextBased()) {
         const logEmbed = new EmbedBuilder()
           .setTitle("🚫 Novo usuário na lista de bloqueio")
           .setColor("Green")
@@ -273,10 +273,10 @@ module.exports = {
       setData("blacklist", GLOBAL_KEY, database);
 
       // ── Embed to the logs channel ─────────────────────────────
-      const logsChannel = await client.channels
-        .fetch(ID_CHANEL_LOGS)
-        .catch(() => null);
-      if (logsChannel) {
+      const logsChannel = ID_CHANEL_LOGS
+        ? await client.channels.fetch(ID_CHANEL_LOGS).catch(() => null)
+        : null;
+      if (logsChannel?.isTextBased()) {
         const logEmbed = new EmbedBuilder()
           .setTitle("✅ Usuário removido da lista de bloqueio")
           .setColor("Green")
@@ -314,7 +314,9 @@ module.exports = {
           })
           .setTimestamp();
 
-        await logsChannel.send({ embeds: [logEmbed] });
+        await logsChannel.send({ embeds: [logEmbed], allowedMentions: { parse: [] } }).catch((error) => {
+          console.warn("[BLACKLIST] Não foi possível enviar o registro:", error?.code || error?.name || "Error");
+        });
       }
 
       const removedEmbed = new EmbedBuilder()
