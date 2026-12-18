@@ -182,10 +182,6 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
 async function handleStartup(guild) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!config.enabled && !config.lockdownActive) {
-    config.enabled = true;
-    save(guild.id, config);
-  }
   if (config.lockdownActive && guild.verificationLevel !== GuildVerificationLevel.VeryHigh) {
     await guild.setVerificationLevel(GuildVerificationLevel.VeryHigh, "Anti-Raid: restaurar lockdown persistente").catch((error) => {
       console.warn("[ANTI-RAID] Não foi possível restaurar a verificação máxima:", error?.code || error?.name || "Error");
