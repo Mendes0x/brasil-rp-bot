@@ -11,9 +11,14 @@ module.exports = {
     const config = getData("logs", channel.guild.id);
     if (!config?.logChannelId) return;
     const logChannel = channel.guild.channels.cache.get(config.logChannelId);
-    if (!logChannel) return;
-    const logs = await channel.guild.fetchAuditLogs({ limit: 1, type: AuditLogEvent.ChannelDelete }).catch(() => null);
-    const entry = logs?.entries.first();
+    if (!logChannel?.isTextBased()) return;
+    const logs = await channel.guild.fetchAuditLogs({ limit: 10, type: AuditLogEvent.ChannelDelete }).catch(() => null);
+    const now = Date.now();
+    const entry = logs?.entries.find((item) => {
+      const targetId = item.target?.id || item.targetId;
+      const age = now - item.createdTimestamp;
+      return targetId === channel.id && age >= 0 && age <= 10000;
+    });
     const executor = entry?.executor ? "<@" + entry.executor.id + ">" : "Não identificado";
     const embed = new EmbedBuilder().setTitle("Canal excluído")
       .setDescription("Um canal foi removido do servidor.")
