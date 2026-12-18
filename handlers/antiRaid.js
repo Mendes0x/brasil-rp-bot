@@ -41,6 +41,26 @@ async function sendAlert(guild, title, description, key = title) {
     .setFooter({ text: "BRASIL RP • CENTRAL DE SEGURANÇA" }).setTimestamp();
   await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
 }
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function findAuditEntry(guild, type, targetId, maxAgeMs = 15000) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const logs = await guild.fetchAuditLogs({ type, limit: 10 }).catch(() => null);
+    const now = Date.now();
+    const entry = logs?.entries.find((item) => {
+      const resolvedTargetId = item.target?.id || item.targetId;
+      const age = now - item.createdTimestamp;
+      return resolvedTargetId === targetId && age >= 0 && age <= maxAgeMs;
+    });
+    if (entry) return entry;
+    if (attempt < 3) await wait(350);
+  }
+  return null;
+}
+
 async function activateLockdown(guild, config, reason) {
   if (!config.lockdownActive) config.previousVerificationLevel = guild.verificationLevel;
   config.lockdownActive = true;
