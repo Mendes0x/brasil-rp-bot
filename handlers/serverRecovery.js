@@ -5,7 +5,7 @@ const { randomUUID } = require("crypto");
 const { getData, setData } = require("../Events/Client/dbManager");
 
 const ALLOWED_GUILD_ID = "1553816565223530606";
-const MAX_BACKUPS = 10;
+const MAX_BACKUPS = 16;
 const BACKUP_INTERVAL_MS = 60 * 60 * 1000;
 const RAID_COOLDOWN_MS = 5 * 60 * 1000;
 const STARTED = new Set();
@@ -21,13 +21,16 @@ const THREAD_TYPES = new Set([
 function stateFor(guildId) {
   const state = getData("server-recovery", guildId) || {};
   return {
+    ...state,
     snapshots: Array.isArray(state.snapshots) ? state.snapshots : [],
     removedMembers: Array.isArray(state.removedMembers) ? state.removedMembers : [],
     roleMap: state.roleMap && typeof state.roleMap === "object" ? state.roleMap : {},
     lastIncident: state.lastIncident || null,
-    recoveryInvite: state.recoveryInvite || null,
-    ...state
+    recoveryInvite: state.recoveryInvite || null
   };
+}
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 function saveState(guildId, patch) {
   const next = { ...stateFor(guildId), ...patch };
@@ -138,7 +141,11 @@ async function createBackup(guild, kind = "manual") {
     payload: compressed
   };
   const state = stateFor(guild.id);
-  const snapshots = [...state.snapshots, meta]
+  const ordered = [...state.snapshots, meta]
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  const baselines = ordered.filter((item) => item.kind !== "incident").slice(-8);
+  const incidents = ordered.filter((item) => item.kind === "incident").slice(-8);
+  const snapshots = [...baselines, ...incidents]
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
     .slice(-MAX_BACKUPS);
   saveState(guild.id, { snapshots });
@@ -189,13 +196,15 @@ function mappedOverwrites(entries, roleMap, guild) {
   }
   return result;
 }
-function channelOptions(saved, roleMap, guild) {
+function channelOptions(saved, roleMap, guild, channelMap = {}) {
   const options = {
     name: saved.name,
     type: saved.type,
     permissionOverwrites: mappedOverwrites(saved.permissionOverwrites, roleMap, guild)
   };
-  const parentId = saved.parentId ? (guild.channels.cache.has(saved.parentId) ? saved.parentId : null) : null;
+  const parentId = saved.parentId
+    ? (channelMap[saved.parentId] || (guild.channels.cache.has(saved.parentId) ? saved.parentId : null))
+    : null;
   if (parentId) options.parent = parentId;
   const allowed = [
     "topic", "nsfw", "rateLimitPerUser", "bitrate", "userLimit",
@@ -280,7 +289,7 @@ async function restoreSnapshot(guild, snapshot) {
     for (const saved of savedChannels) {
       try {
         let channel = guild.channels.cache.get(saved.id);
-        const options = channelOptions(saved, roleMapping, guild);
+        const options = channelOptions(saved, roleMapping, guild, channelMap);
         if (channel) {
           await channel.edit(options, "Brasil RP Recovery: restaurar estrutura do backup");
           report.channelsUpdated++;
@@ -292,6 +301,11 @@ async function restoreSnapshot(guild, snapshot) {
           report.channelsCreated++;
         }
         channelMap[saved.id] = channel.id;
+        if (channel.position !== saved.position) {
+          await channel.setPosition(saved.position).catch((error) => {
+            report.errors.push("Posição do canal " + saved.name + ": " + (error?.code || error?.message || "falha"));
+          });
+        }
       } catch (error) {
         report.errors.push("Canal " + saved.name + ": " + (error?.code || error?.message || "falha"));
         report.skipped++;
@@ -456,7 +470,7 @@ async function createRecoveryInvite(guild) {
 }
 async function sendRecoveryInvites(guild) {
   const state = stateFor(guild.id);
-  const pending = state.removedMembers.filter((item) => item.action === "kick" && !item.returnedAt && !item.dmSentAt);
+  const pending = state.removedMembers.filter((item) => (item.action === "kick" || item.action === "ban") && !item.returnedAt && !item.dmSentAt);
   if (!pending.length) return { attempted: 0, sent: 0, failed: 0, pendingBans: state.removedMembers.filter((item) => item.action === "ban" && !item.returnedAt).length };
   const invite = await createRecoveryInvite(guild);
   let sent = 0;
@@ -466,6 +480,7 @@ async function sendRecoveryInvites(guild) {
       const banned = await guild.bans.fetch(record.id).then(() => true).catch(() => false);
       if (banned) {
         failed++;
+        record.dmError = "STILL_BANNED";
         continue;
       }
       const user = await guild.client.users.fetch(record.id);
