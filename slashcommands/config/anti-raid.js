@@ -77,8 +77,21 @@ module.exports = {
         } else {
           const restored = await antiRaid.deactivateLockdown(guild, config);
           if (!config.enabled) automodResult = await antiRaid.disableAutoModeration(guild);
+          setData("anti-raid", guild.id, config);
+          const inviteResult = await require("../../handlers/serverRecovery").sendRecoveryInvites(guild).catch((error) => ({
+            attempted: 0,
+            sent: 0,
+            failed: 0,
+            pendingBans: 0,
+            error: error?.code || error?.message || "convites indisponíveis"
+          }));
+          const inviteSummary = inviteResult.attempted
+            ? "\\n**Convites:** " + inviteResult.sent + " DM(s) enviadas; " + inviteResult.failed + " não entregues."
+            : inviteResult.error
+              ? "\\n**Convites:** não foi possível distribuir automaticamente (" + inviteResult.error + "). Use /recuperacao convites após conferir as permissões."
+              : "\\n**Convites:** nenhum membro elegível aguardando retorno.";
           return interaction.editReply({ embeds: [createEmbed({ client, title: "Lockdown encerrado",
-            description: "Nível de verificação restaurado para " + restored + ". A detecção permanece " + (config.enabled ? "ativa" : "desativada") + ".",
+            description: "Nível de verificação restaurado para " + restored + ". A detecção permanece " + (config.enabled ? "ativa" : "desativada") + "." + inviteSummary,
             color: COLORS.success, footer: "BRASIL RP • CENTRAL DE SEGURANÇA" })] });
         }
       } catch (error) {
