@@ -559,14 +559,22 @@ async function handleStartup(guild) {
     });
   }
 }
-async function handleBan(guild, userId) { return handleAuditAction(guild, "memberBan", userId); }
-async function handleKick(member) {
+async function handleBan(guild, userId, knownEntry = null) {
+  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
+  const config = configFor(guild.id);
+  if (!config.enabled && !config.lockdownActive) return;
+  const entry = knownEntry || await findAuditEntry(guild, AuditLogEvent.MemberBanAdd, userId, 10000, 2);
+  if (entry?.target?.id !== userId) return;
+  return processAuditEntry(guild, entry, "memberBan", config);
+}
+async function handleKick(member, knownEntry = null) {
   const guild = member.guild;
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!config.enabled) return;
-  // A memberRemove event also fires on voluntary leaves; keep this a single audit query.
-  const entry = await findAuditEntry(guild, AuditLogEvent.MemberKick, member.id, 5000, 1);
+  if (!config.enabled && !config.lockdownActive) return;
+  // A memberRemove event also fires on voluntary leaves; only process a verified audit-log kick.
+  const entry = knownEntry || await findAuditEntry(guild, AuditLogEvent.MemberKick, member.id, 10000, 2);
+  if (entry?.target?.id !== member.id) return;
   return processAuditEntry(guild, entry, "memberKick", config);
 }
 
