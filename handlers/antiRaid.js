@@ -40,6 +40,11 @@ async function activateLockdown(guild, config, reason) {
   if (!config.lockdownActive) config.previousVerificationLevel = guild.verificationLevel;
   config.lockdownActive = true;
   save(guild.id, config);
+  const incidentUntil = new Date(Date.now() + 60 * 60 * 1000);
+  await guild.setIncidentActions({
+    invitesDisabledUntil: incidentUntil,
+    dmsDisabledUntil: incidentUntil
+  });
   if (guild.verificationLevel !== GuildVerificationLevel.VeryHigh) {
     await guild.setVerificationLevel(GuildVerificationLevel.VeryHigh,
       "Brasil RP Anti-Raid: " + String(reason || "lockdown").slice(0, 350));
@@ -47,6 +52,7 @@ async function activateLockdown(guild, config, reason) {
 }
 async function deactivateLockdown(guild, config) {
   const restore = Number.isInteger(config.previousVerificationLevel) ? config.previousVerificationLevel : GuildVerificationLevel.High;
+  await guild.setIncidentActions({ invitesDisabledUntil: null, dmsDisabledUntil: null });
   await guild.setVerificationLevel(restore, "Brasil RP Anti-Raid: lockdown encerrado por administrador");
   config.lockdownActive = false;
   config.previousVerificationLevel = null;
@@ -182,9 +188,9 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
 async function handleStartup(guild) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (config.lockdownActive && guild.verificationLevel !== GuildVerificationLevel.VeryHigh) {
-    await guild.setVerificationLevel(GuildVerificationLevel.VeryHigh, "Anti-Raid: restaurar lockdown persistente").catch((error) => {
-      console.warn("[ANTI-RAID] Não foi possível restaurar a verificação máxima:", error?.code || error?.name || "Error");
+  if (config.lockdownActive) {
+    await activateLockdown(guild, config, "restaurar lockdown persistente após reinicialização").catch((error) => {
+      console.warn("[ANTI-RAID] Não foi possível restaurar todas as ações de lockdown:", error?.code || error?.name || "Error");
     });
   }
 }
