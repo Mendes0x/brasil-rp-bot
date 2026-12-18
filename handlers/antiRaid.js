@@ -327,7 +327,7 @@ async function processAuditEntry(guild, entry, action, config) {
 async function handleAuditAction(guild, action, targetId) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!config.enabled) return;
+  if (!config.enabled && !config.lockdownActive) return;
   const type = auditTypeFor(action);
   if (!type) return;
   const entry = await findAuditEntry(guild, type, targetId);
@@ -338,7 +338,7 @@ async function handleWebhookUpdate(channel) {
   const guild = channel?.guild;
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!config.enabled) return;
+  if (!config.enabled && !config.lockdownActive) return;
   const webhookActions = [
     [AuditLogEvent.WebhookCreate, "webhookCreate"],
     [AuditLogEvent.WebhookUpdate, "webhookUpdate"],
@@ -359,7 +359,7 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
   const guild = newRole.guild;
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!config.enabled) return;
+  if (!config.enabled && !config.lockdownActive) return;
   const sensitive = [
     PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild, PermissionFlagsBits.ManageChannels,
     PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageMessages,
@@ -394,7 +394,7 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
   const guild = newMember.guild;
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
-  if (!config.enabled) return;
+  if (!config.enabled && !config.lockdownActive) return;
   if (newMember.id === guild.ownerId) return;
 
   const sensitive = [
