@@ -4,7 +4,7 @@ const { getData, setData } = require("../../Events/Client/dbManager");
 const antiRaid = require("../../handlers/antiRaid");
 const { createEmbed, COLORS } = require("../../utils/ui");
 const GUILD_ID = "1553816565223530606";
-const DEFAULTS = { enabled: true, joinLimit: 4, joinWindowSeconds: 10, timeoutMinutes: 15, destructiveLimit: 3, lockdownActive: false, previousVerificationLevel: null, trustedBotIds: [] };
+const DEFAULTS = { enabled: true, joinLimit: 4, joinWindowSeconds: 10, timeoutMinutes: 15, destructiveLimit: 3, lockdownActive: false, previousVerificationLevel: null, trustedBotIds: [], trustedMemberIds: [] };
 
 module.exports = {
   data: new SlashCommandBuilder().setName("antiraid").setDescription("Gerencie a proteção avançada do Brasil RP.")
@@ -22,6 +22,10 @@ module.exports = {
       .addStringOption((o) => o.setName("id").setDescription("ID de usuário do bot (17 a 20 dígitos).").setMinLength(17).setMaxLength(20).setRequired(true)))
     .addSubcommand((s) => s.setName("remover-bot").setDescription("Remove um bot da lista de confiança.")
       .addStringOption((o) => o.setName("id").setDescription("ID de usuário do bot.").setMinLength(17).setMaxLength(20).setRequired(true)))
+    .addSubcommand((s) => s.setName("confiar-membro").setDescription("Autoriza um membro da equipe antes de uma operação de segurança.")
+      .addStringOption((o) => o.setName("id").setDescription("ID de usuário do membro (17 a 20 dígitos).").setMinLength(17).setMaxLength(20).setRequired(true)))
+    .addSubcommand((s) => s.setName("remover-membro").setDescription("Remove um membro da lista de equipe confiável.")
+      .addStringOption((o) => o.setName("id").setDescription("ID de usuário do membro.").setMinLength(17).setMaxLength(20).setRequired(true)))
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   async execute(interaction, client) {
     if (interaction.guildId !== GUILD_ID) {
@@ -34,6 +38,7 @@ module.exports = {
     const requestedLockdownAction = sub === "lockdown" ? interaction.options.getString("acao") : null;
     const ownerOnlyAction = sub === "desativar" || sub === "limites" ||
       sub === "confiar-bot" || sub === "remover-bot" ||
+      sub === "confiar-membro" || sub === "remover-membro" ||
       (sub === "lockdown" && requestedLockdownAction === "desativar");
     if (ownerOnlyAction && interaction.user.id !== guild.ownerId) {
       return interaction.reply({
@@ -85,12 +90,19 @@ module.exports = {
     }
     if (sub === "confiar-bot" || sub === "remover-bot") {
       const botId = interaction.options.getString("id", true).trim();
-      if (!/^\d{17,20}$/.test(botId)) {
-        return interaction.editReply({ content: "Informe um ID válido do Discord, com 17 a 20 dígitos." });
-      }
+      if (!/^\d{17,20}$/.test(botId)) return interaction.editReply({ content: "Informe um ID válido do Discord, com 17 a 20 dígitos." });
       config.trustedBotIds = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
       if (sub === "confiar-bot" && !config.trustedBotIds.includes(botId)) config.trustedBotIds.push(botId);
       if (sub === "remover-bot") config.trustedBotIds = config.trustedBotIds.filter((id) => id !== botId);
+      setData("anti-raid", guild.id, config);
+    }
+    if (sub === "confiar-membro" || sub === "remover-membro") {
+      const memberId = interaction.options.getString("id", true).trim();
+      if (!/^\d{17,20}$/.test(memberId)) return interaction.editReply({ content: "Informe um ID válido do Discord, com 17 a 20 dígitos." });
+      if (memberId === guild.ownerId) return interaction.editReply({ content: "O proprietário já é considerado confiável e não precisa ser cadastrado." });
+      config.trustedMemberIds = Array.isArray(config.trustedMemberIds) ? config.trustedMemberIds : [];
+      if (sub === "confiar-membro" && !config.trustedMemberIds.includes(memberId)) config.trustedMemberIds.push(memberId);
+      if (sub === "remover-membro") config.trustedMemberIds = config.trustedMemberIds.filter((id) => id !== memberId);
       setData("anti-raid", guild.id, config);
     }
 
@@ -132,6 +144,8 @@ module.exports = {
       sub === "limites" ? "Limites atualizados" :
       sub === "confiar-bot" ? "Bot adicionado à lista confiável" :
       sub === "remover-bot" ? "Bot removido da lista confiável" :
+      sub === "confiar-membro" ? "Membro autorizado" :
+      sub === "remover-membro" ? "Membro removido da lista confiável" :
       sub === "lockdown" ? "Lockdown ativado" :
       config.enabled ? "Proteção Anti-Raid ativada" : "Proteção automática desativada";
     const embed = createEmbed({
@@ -146,6 +160,7 @@ module.exports = {
         { name: "QUARENTENA", value: config.timeoutMinutes + " minutos", inline: true },
         { name: "ANTI-NUKE", value: config.destructiveLimit + " ações em 10s", inline: true },
         { name: "BOTS CONFIÁVEIS", value: String((config.trustedBotIds || []).length), inline: true },
+        { name: "EQUIPE CONFIÁVEL", value: String((config.trustedMemberIds || []).length), inline: true },
         { name: "CARGOS PRIVILEGIADOS ACIMA DO BOT", value: String(unmanageableSensitiveRoles), inline: true },
         { name: "AUTOMOD", value: automodLabel, inline: false },
         { name: "CANAL DE ALERTAS", value: logsId ? "<#" + logsId + ">" : "Não configurado — use /configurar-registros", inline: false },
