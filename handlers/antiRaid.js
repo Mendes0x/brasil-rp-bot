@@ -8,6 +8,7 @@ const ACTION_WINDOWS = new Map();
 const GUILD_ACTION_WINDOWS = new Map();
 const GUILD_NUKE_IN_PROGRESS = new Set();
 const NUKE_IN_PROGRESS = new Set();
+const LOCKDOWN_REFRESHERS = new Map();
 const PROCESSED_AUDIT = new Set();
 const ALERT_COOLDOWN = new Map();
 
@@ -64,10 +65,42 @@ async function findAuditEntry(guild, type, targetId, maxAgeMs = 15000, attempts 
   return null;
 }
 
+function ensureLockdownRefresher(guild) {
+  if (LOCKDOWN_REFRESHERS.has(guild.id)) return;
+  const timer = setInterval(async () => {
+    const config = configFor(guild.id);
+    if (!config.lockdownActive) {
+      clearInterval(timer);
+      LOCKDOWN_REFRESHERS.delete(guild.id);
+      return;
+    }
+    const until = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const operations = [
+      guild.setIncidentActions({ invitesDisabledUntil: until, dmsDisabledUntil: until })
+    ];
+    if (guild.verificationLevel !== GuildVerificationLevel.VeryHigh) {
+      operations.push(guild.setVerificationLevel(
+        GuildVerificationLevel.VeryHigh,
+        "Brasil RP Anti-Raid: renovação automática do lockdown"
+      ));
+    }
+    const outcomes = await Promise.allSettled(operations);
+    const failed = outcomes.filter((item) => item.status === "rejected");
+    if (failed.length) {
+      console.error("[ANTI-RAID] Falha ao renovar ações de lockdown:", failed[0].reason?.code || failed[0].reason?.name || "Error");
+    } else {
+      console.info("[ANTI-RAID] Ações de lockdown renovadas por mais 24 horas.");
+    }
+  }, 12 * 60 * 60 * 1000);
+  timer.unref?.();
+  LOCKDOWN_REFRESHERS.set(guild.id, timer);
+}
+
 async function activateLockdown(guild, config, reason) {
   if (!config.lockdownActive) config.previousVerificationLevel = guild.verificationLevel;
   config.lockdownActive = true;
   save(guild.id, config);
+  ensureLockdownRefresher(guild);
   // Discord allows incident actions for up to 24 hours. Keep them active for the full lockdown window.
   const incidentUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const operations = [
@@ -94,6 +127,9 @@ async function deactivateLockdown(guild, config) {
   config.lockdownActive = false;
   config.previousVerificationLevel = null;
   save(guild.id, config);
+  const refresher = LOCKDOWN_REFRESHERS.get(guild.id);
+  if (refresher) clearInterval(refresher);
+  LOCKDOWN_REFRESHERS.delete(guild.id);
   return restore;
 }
 async function quarantineMember(member, config, reason) {
@@ -204,7 +240,6 @@ async function containActor(guild, actor, config, reason) {
   if (!actor) return "responsável não localizado; revisão manual necessária";
   if (actor.id === guild.ownerId) return "proprietário preservado";
   if (actor.user?.bot) {
-    if ((config.trustedBotIds || []).includes(actor.id)) return "bot confiável preservado para revisão";
     if (!actor.kickable) return "bot suspeito não pôde ser expulso; revise a hierarquia";
     return await actor.kick(reason).then(() => "bot suspeito expulso").catch(() => "falha ao expulsar bot suspeito");
   }
@@ -377,9 +412,7 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
   if (!addedRoles.size) return;
 
   const entry = await findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, newMember.id);
-  if (entry?.executor?.id === guild.ownerId ||
-      entry?.executor?.id === guild.client.user.id ||
-      (config.trustedBotIds || []).includes(entry?.executor?.id)) return;
+  if (entry?.executor?.id === guild.ownerId || entry?.executor?.id === guild.client.user.id) return;
 
   try {
     await activateLockdown(guild, config, "concessão suspeita de cargo privilegiado a membro");
@@ -532,5 +565,5 @@ async function handleKick(member) {
 module.exports = {
   configFor, handleJoin, handleAuditAction, handleWebhookUpdate, handleRolePermissionEscalation,
   handleStartup, handleBan, handleKick, handleMemberRoleEscalation, activateLockdown, deactivateLockdown,
-  ensureAutoModeration, disableAutoModeration, getAutoModerationStatus, findAuditEntry
+  ensureLockdownRefresher, ensureAutoModeration, disableAutoModeration, getAutoModerationStatus, findAuditEntry
 };
