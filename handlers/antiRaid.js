@@ -197,6 +197,28 @@ function auditTypeFor(action) {
     inviteCreate: AuditLogEvent.InviteCreate, inviteDelete: AuditLogEvent.InviteDelete
   }[action] || null;
 }
+async function containActor(guild, actor, config, reason) {
+  if (!actor) return "responsável não localizado; revisão manual necessária";
+  if (actor.id === guild.ownerId) return "proprietário preservado";
+  if ((config.trustedMemberIds || []).includes(actor.id)) return "membro da equipe confiável preservado para revisão";
+  if (actor.user?.bot) {
+    if ((config.trustedBotIds || []).includes(actor.id)) return "bot confiável preservado para revisão";
+    if (!actor.kickable) return "bot suspeito não pôde ser expulso; revise a hierarquia";
+    return await actor.kick(reason).then(() => "bot suspeito expulso").catch(() => "falha ao expulsar bot suspeito");
+  }
+  if (actor.permissions.has(PermissionFlagsBits.Administrator)) {
+    if (!actor.kickable) return "administrador não pode ser expulso pelo bot; revise a hierarquia";
+    return await actor.kick(reason).then(() => "administrador suspeito expulso").catch(() => "falha ao expulsar administrador suspeito");
+  }
+  if (actor.moderatable) {
+    return await actor.timeout(60 * 60 * 1000, reason).then(() => "responsável recebeu timeout de 1 hora").catch(() => "timeout falhou; revise a hierarquia");
+  }
+  if (actor.kickable) {
+    return await actor.kick(reason).then(() => "responsável expulso por não poder ser colocado em quarentena").catch(() => "falha ao expulsar responsável");
+  }
+  return "responsável não moderável; revise a hierarquia e as permissões do bot";
+}
+
 async function processAuditEntry(guild, entry, action, config) {
   if (!entry?.executor || entry.executor.id === guild.client.user.id ||
       entry.executor.id === guild.ownerId || PROCESSED_AUDIT.has(entry.id)) return;
@@ -218,16 +240,18 @@ async function processAuditEntry(guild, entry, action, config) {
   }
   if (recent.length < Math.max(2, Math.min(10, Number(config.destructiveLimit) || 3))) return;
 
-  const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
-  let result = "Revisão administrativa imediata necessária.";
-  if (actor?.moderatable && !actor.permissions.has(PermissionFlagsBits.Administrator) && actor.id !== guild.ownerId) {
-    result = await actor.timeout(3600000, "Anti-Nuke: ações em massa detectadas").then(() => "responsável recebeu timeout de 1 hora").catch(() => "timeout falhou; revise as permissões");
-  } else if (actor?.permissions.has(PermissionFlagsBits.Administrator)) {
-    result = "responsável possui Administrador; nenhuma punição automática foi aplicada";
+  let lockdownResult = "lockdown solicitado";
+  try {
+    await activateLockdown(guild, config, "atividade Anti-Nuke em massa detectada");
+  } catch (error) {
+    lockdownResult = "lockdown parcial: " + (error?.code || error?.message || "verifique Gerenciar servidor");
   }
+  const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
+  const actorResult = await containActor(guild, actor, config, "Anti-Nuke: atividade destrutiva em massa");
   ACTION_WINDOWS.set(key, []);
   await sendAlert(guild, "ALERTA CRÍTICO — AÇÕES EM MASSA",
-    "Responsável: <@" + entry.executor.id + ">\\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\\n**Resposta:** " + result + ".",
+    "Responsável: <@" + entry.executor.id + ">\\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\\n" +
+    "**Lockdown:** " + lockdownResult + ".\\n**Resposta:** " + actorResult + ".",
     "anti-nuke-" + entry.executor.id);
 }
 
@@ -264,7 +288,8 @@ async function handleWebhookUpdate(channel) {
 }
 async function handleRolePermissionEscalation(oldRole, newRole) {
   const guild = newRole.guild;
-  if (!guild || guild.id !== ALLOWED_GUILD_ID || !configFor(guild.id).enabled) return;
+  const config = configFor(guild.id);
+  if (!guild || guild.id !== ALLOWED_GUILD_ID || !config.enabled) return;
   const sensitive = [
     PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild, PermissionFlagsBits.ManageChannels,
     PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageMessages,
@@ -273,25 +298,33 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
   ];
   const gained = sensitive.filter((permission) => !oldRole.permissions.has(permission) && newRole.permissions.has(permission));
   if (!gained.length) return;
-  await new Promise((resolve) => setTimeout(resolve, 800));
+
+  await wait(800);
   const entry = await findAuditEntry(guild, AuditLogEvent.RoleUpdate, newRole.id);
-  if (!entry?.executor || entry.executor.id === guild.ownerId || entry.executor.id === guild.client.user.id) return;
+  if (!entry?.executor || entry.executor.id === guild.ownerId || entry.executor.id === guild.client.user.id ||
+      (config.trustedMemberIds || []).includes(entry.executor.id)) return;
+
+  try {
+    await activateLockdown(guild, config, "concessão suspeita de permissões sensíveis em cargo");
+  } catch (error) {
+    console.warn("[ANTI-RAID] Lockdown parcial após escalada de cargo:", error?.code || error?.name || "Error");
+  }
   const reverted = newRole.editable
     ? await newRole.setPermissions(oldRole.permissions.bitfield, "Anti-Raid: reversão de permissão sensível não autorizada").then(() => true).catch(() => false)
     : false;
   const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
-  const timeout = actor?.moderatable && !actor.permissions.has(PermissionFlagsBits.Administrator)
-    ? await actor.timeout(3600000, "Anti-Raid: tentativa de escalada de permissões").then(() => true).catch(() => false)
-    : false;
+  const actorResult = await containActor(guild, actor, config, "Anti-Raid: tentativa de escalada de permissões");
   await sendAlert(guild, "ALERTA CRÍTICO — ESCALADA DE PERMISSÕES",
-    "O cargo <@&" + newRole.id + "> recebeu permissões sensíveis.\nResponsável: <@" + entry.executor.id + ">.\n**Permissões revertidas:** " +
-    (reverted ? "sim" : "não; revise a hierarquia do bot") + ".\n**Timeout do responsável:** " + (timeout ? "aplicado" : "não aplicado") + ".",
+    "O cargo <@&" + newRole.id + "> recebeu permissões sensíveis.\\nResponsável: <@" + entry.executor.id + ">.\\n" +
+    "**Lockdown:** ativado ou parcialmente aplicado.\\n**Permissões revertidas:** " +
+    (reverted ? "sim" : "não; revise a hierarquia do bot") + ".\\n**Ação sobre o responsável:** " + actorResult + ".",
     "role-escalation-" + newRole.id);
 }
 
 async function handleMemberRoleEscalation(oldMember, newMember) {
   const guild = newMember.guild;
-  if (!guild || guild.id !== ALLOWED_GUILD_ID || !configFor(guild.id).enabled) return;
+  const config = configFor(guild.id);
+  if (!guild || guild.id !== ALLOWED_GUILD_ID || !config.enabled) return;
   if (newMember.id === guild.ownerId) return;
 
   const sensitive = [
@@ -311,36 +344,32 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
   const entry = await findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, newMember.id);
   if (entry?.executor?.id === guild.ownerId ||
       entry?.executor?.id === guild.client.user.id ||
-      (configFor(guild.id).trustedBotIds || []).includes(entry?.executor?.id)) return;
+      (config.trustedBotIds || []).includes(entry?.executor?.id) ||
+      (config.trustedMemberIds || []).includes(entry?.executor?.id)) return;
+
+  try {
+    await activateLockdown(guild, config, "concessão suspeita de cargo privilegiado a membro");
+  } catch (error) {
+    console.warn("[ANTI-RAID] Lockdown parcial após concessão de cargo:", error?.code || error?.name || "Error");
+  }
 
   const roleIds = [...addedRoles.keys()];
   const removed = await newMember.roles.remove(
     roleIds,
-    "Anti-Raid: concessão de cargo com permissões sensíveis sem autorização do proprietário"
+    "Anti-Raid: concessão de cargo com permissões sensíveis sem autorização"
   ).then(() => true).catch(() => false);
 
-  let actorResult = "responsável não identificado no registro de auditoria";
-  if (entry?.executor) {
-    const actor = await guild.members.fetch(entry.executor.id).catch(() => null);
-    if (actor?.moderatable && !actor.permissions.has(PermissionFlagsBits.Administrator)) {
-      const timeout = await actor.timeout(60 * 60 * 1000,
-        "Anti-Raid: concessão não autorizada de cargo privilegiado").then(() => true).catch(() => false);
-      actorResult = timeout ? "responsável recebeu timeout de 1 hora" : "timeout não aplicado; confira a hierarquia";
-    } else if (actor?.permissions.has(PermissionFlagsBits.Administrator)) {
-      actorResult = "responsável possui Administrador; revisão manual necessária";
-    } else {
-      actorResult = "responsável não pôde ser moderado automaticamente";
-    }
-  }
+  const actor = entry?.executor ? await guild.members.fetch(entry.executor.id).catch(() => null) : null;
+  const actorResult = await containActor(guild, actor, config, "Anti-Raid: concessão não autorizada de cargo privilegiado");
 
   await sendAlert(
     guild,
     "ALERTA CRÍTICO — CARGO PRIVILEGIADO CONCEDIDO",
-    "Membro afetado: <@" + newMember.id + ">\n" +
-    "**Cargos sensíveis:** " + addedRoles.map((role) => role.name).join(", ").slice(0, 900) + "\n" +
-    "**Concessão removida:** " + (removed ? "sim" : "não; confira a hierarquia do bot") + "\n" +
-    "**Responsável:** " + (entry?.executor ? "<@" + entry.executor.id + ">" : "não identificado") + "\n" +
-    "**Ação sobre o responsável:** " + actorResult + ".",
+    "Membro afetado: <@" + newMember.id + ">\\n" +
+    "**Cargos sensíveis:** " + addedRoles.map((role) => role.name).join(", ").slice(0, 900) + "\\n" +
+    "**Concessão removida:** " + (removed ? "sim" : "não; confira a hierarquia do bot") + "\\n" +
+    "**Responsável:** " + (entry?.executor ? "<@" + entry.executor.id + ">" : "não identificado") + "\\n" +
+    "**Lockdown:** ativado ou parcialmente aplicado.\\n**Ação sobre o responsável:** " + actorResult + ".",
     "member-role-escalation-" + newMember.id
   );
 }
