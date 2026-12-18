@@ -89,10 +89,15 @@ module.exports = {
             ? "\\n**Convites:** " + inviteResult.sent + " DM(s) enviadas; " + inviteResult.failed + " não entregues."
             : inviteResult.error
               ? "\\n**Convites:** não foi possível distribuir automaticamente (" + inviteResult.error + "). Use /recuperacao convites após conferir as permissões."
-              : "\\n**Convites:** nenhum membro elegível aguardando retorno.";
+              : inviteResult.pendingBans
+                ? "\\n**Convites:** " + inviteResult.pendingBans + " membro(s) ainda estão banidos e precisam de revisão antes de receber convite."
+                : "\\n**Convites:** nenhum membro elegível aguardando retorno.";
+          const inviteFields = inviteResult.inviteUrl
+            ? [{ name: "LINK PARA DISTRIBUIÇÃO MANUAL", value: inviteResult.inviteUrl, inline: false }]
+            : [];
           return interaction.editReply({ embeds: [createEmbed({ client, title: "Lockdown encerrado",
             description: "Nível de verificação restaurado para " + restored + ". A detecção permanece " + (config.enabled ? "ativa" : "desativada") + "." + inviteSummary,
-            color: COLORS.success, footer: "BRASIL RP • CENTRAL DE SEGURANÇA" })] });
+            color: COLORS.success, fields: inviteFields, footer: "BRASIL RP • CENTRAL DE SEGURANÇA" })] });
         }
       } catch (error) {
         config.lockdownActive = true;
