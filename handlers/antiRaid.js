@@ -224,6 +224,14 @@ async function ensureAutoModeration(guild) {
     for (const spec of specs) {
       const existing = rules.find((rule) => rule.triggerType === spec.triggerType);
       if (existing) {
+        if (existing.name === spec.name) {
+          await existing.edit({
+            actions,
+            enabled: true,
+            ...(spec.triggerMetadata ? { triggerMetadata: spec.triggerMetadata } : {}),
+            reason: "Atualizar regras próprias do Anti-Raid do Brasil RP"
+          });
+        }
         results.push(existing.name);
         continue;
       }
