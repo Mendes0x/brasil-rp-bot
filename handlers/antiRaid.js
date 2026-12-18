@@ -5,6 +5,8 @@ const ALLOWED_GUILD_ID = "1553816565223530606";
 const JOIN_WINDOWS = new Map();
 const JOIN_LOCKS = new Map();
 const ACTION_WINDOWS = new Map();
+const GUILD_ACTION_WINDOWS = new Map();
+const GUILD_NUKE_IN_PROGRESS = new Set();
 const NUKE_IN_PROGRESS = new Set();
 const PROCESSED_AUDIT = new Set();
 const ALERT_COOLDOWN = new Map();
@@ -201,7 +203,6 @@ function auditTypeFor(action) {
 async function containActor(guild, actor, config, reason) {
   if (!actor) return "responsável não localizado; revisão manual necessária";
   if (actor.id === guild.ownerId) return "proprietário preservado";
-  if ((config.trustedMemberIds || []).includes(actor.id)) return "membro da equipe confiável preservado para revisão";
   if (actor.user?.bot) {
     if ((config.trustedBotIds || []).includes(actor.id)) return "bot confiável preservado para revisão";
     if (!actor.kickable) return "bot suspeito não pôde ser expulso; revise a hierarquia";
@@ -239,6 +240,32 @@ async function processAuditEntry(guild, entry, action, config) {
       if (!events.length || Date.now() - events[events.length - 1].at > 60000) ACTION_WINDOWS.delete(storedKey);
     }
   }
+  const guildWindow = (GUILD_ACTION_WINDOWS.get(guild.id) || []).filter((item) => Date.now() - item.at < 10000);
+  guildWindow.push({ at: Date.now(), actorId: entry.executor.id, action });
+  GUILD_ACTION_WINDOWS.set(guild.id, guildWindow);
+  if (GUILD_ACTION_WINDOWS.size > 250) {
+    for (const [guildKey, events] of GUILD_ACTION_WINDOWS) {
+      if (!events.length || Date.now() - events[events.length - 1].at > 60000) GUILD_ACTION_WINDOWS.delete(guildKey);
+    }
+  }
+  const distinctActors = new Set(guildWindow.map((item) => item.actorId));
+  if (guildWindow.length >= 6 && distinctActors.size >= 2 && !GUILD_NUKE_IN_PROGRESS.has(guild.id)) {
+    GUILD_NUKE_IN_PROGRESS.add(guild.id);
+    GUILD_ACTION_WINDOWS.set(guild.id, []);
+    try {
+      await activateLockdown(guild, config, "ações destrutivas coordenadas por múltiplas contas");
+      await sendAlert(guild, "ALERTA CRÍTICO — ANTI-NUKE DISTRIBUÍDO",
+        "**" + guildWindow.length + "** ações administrativas foram detectadas em 10 segundos, executadas por **" + distinctActors.size + "** contas diferentes.\n**Resposta:** lockdown global ativado. Revise imediatamente os registros de auditoria e as contas envolvidas.",
+        "anti-nuke-distributed");
+    } catch (error) {
+      await sendAlert(guild, "ALERTA CRÍTICO — ANTI-NUKE DISTRIBUÍDO",
+        "Foram detectadas **" + guildWindow.length + "** ações em 10 segundos por **" + distinctActors.size + "** contas. O lockdown não foi totalmente aplicado: " + (error?.code || error?.message || "verifique Gerenciar servidor") + ".",
+        "anti-nuke-distributed");
+    } finally {
+      GUILD_NUKE_IN_PROGRESS.delete(guild.id);
+    }
+  }
+
   if (recent.length < Math.max(2, Math.min(10, Number(config.destructiveLimit) || 3))) return;
   if (NUKE_IN_PROGRESS.has(key)) return;
   NUKE_IN_PROGRESS.add(key);
@@ -309,8 +336,7 @@ async function handleRolePermissionEscalation(oldRole, newRole) {
 
   await wait(800);
   const entry = await findAuditEntry(guild, AuditLogEvent.RoleUpdate, newRole.id);
-  if (!entry?.executor || entry.executor.id === guild.ownerId || entry.executor.id === guild.client.user.id ||
-      (config.trustedMemberIds || []).includes(entry.executor.id)) return;
+  if (!entry?.executor || entry.executor.id === guild.ownerId || entry.executor.id === guild.client.user.id) return;
 
   try {
     await activateLockdown(guild, config, "concessão suspeita de permissões sensíveis em cargo");
@@ -353,8 +379,7 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
   const entry = await findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, newMember.id);
   if (entry?.executor?.id === guild.ownerId ||
       entry?.executor?.id === guild.client.user.id ||
-      (config.trustedBotIds || []).includes(entry?.executor?.id) ||
-      (config.trustedMemberIds || []).includes(entry?.executor?.id)) return;
+      (config.trustedBotIds || []).includes(entry?.executor?.id)) return;
 
   try {
     await activateLockdown(guild, config, "concessão suspeita de cargo privilegiado a membro");
