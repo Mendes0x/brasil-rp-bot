@@ -6,7 +6,8 @@ const { createEmbed, COLORS } = require("../../utils/ui");
 const FORBIDDEN_ROLE_PERMISSIONS = [
   PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
   PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles,
-  PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.KickMembers,
+  PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageMessages,
+  PermissionFlagsBits.ManageThreads, PermissionFlagsBits.KickMembers,
   PermissionFlagsBits.BanMembers, PermissionFlagsBits.ModerateMembers,
   PermissionFlagsBits.MentionEveryone
 ];
