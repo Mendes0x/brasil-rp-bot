@@ -151,11 +151,13 @@ async function fetchStructure(guild) {
 }
 async function createBackup(guild, kind = "manual") {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) throw new Error("Servidor não autorizado para backup.");
+  const lockdownActive = require("./antiRaid").configFor(guild.id).lockdownActive;
+  const snapshotKind = lockdownActive && kind !== "incident" ? "incident" : kind;
   const snapshot = await fetchStructure(guild);
   const compressed = gzipSync(Buffer.from(JSON.stringify(snapshot))).toString("base64");
   const meta = {
     id: randomUUID(),
-    kind,
+    kind: snapshotKind,
     createdAt: snapshot.createdAt,
     roleCount: snapshot.roles.length,
     channelCount: snapshot.channels.length,
@@ -171,7 +173,7 @@ async function createBackup(guild, kind = "manual") {
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
     .slice(-MAX_BACKUPS);
   saveState(guild.id, { snapshots });
-  console.info("[RECOVERY] Backup " + kind + " criado: " + meta.roleCount + " cargos, " + meta.channelCount + " canais.");
+  console.info("[RECOVERY] Backup " + snapshotKind + " criado: " + meta.roleCount + " cargos, " + meta.channelCount + " canais." );
   return meta;
 }
 function getAlertChannel(guild) {
