@@ -226,7 +226,8 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
   const sensitive = [
     PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
     PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles,
-    PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.BanMembers,
+    PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageMessages,
+    PermissionFlagsBits.ManageThreads, PermissionFlagsBits.BanMembers,
     PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers,
     PermissionFlagsBits.MentionEveryone
   ];
