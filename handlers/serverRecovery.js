@@ -28,7 +28,10 @@ function stateFor(guildId) {
     roleMap: state.roleMap && typeof state.roleMap === "object" ? state.roleMap : {},
     channelMap: state.channelMap && typeof state.channelMap === "object" ? state.channelMap : {},
     lastIncident: state.lastIncident || null,
-    recoveryInvite: state.recoveryInvite || null
+    recoveryInvite: state.recoveryInvite || null,
+    recoveryActors: state.recoveryActors && typeof state.recoveryActors === "object"
+      ? state.recoveryActors
+      : { actorIds: [], expiresAt: null }
   };
 }
 function wait(ms) {
@@ -340,10 +343,45 @@ async function restoreSnapshot(guild, snapshot) {
     RESTORE_IN_PROGRESS.delete(guild.id);
   }
 }
+function registerRecoveryActors(guild, actorIds = []) {
+  if (!guild || guild.id !== ALLOWED_GUILD_ID || !Array.isArray(actorIds)) return false;
+  const config = require("./antiRaid").configFor(guild.id);
+  const current = stateFor(guild.id).recoveryActors || {};
+  const active = current.expiresAt && new Date(current.expiresAt).getTime() > Date.now()
+    ? current.actorIds || []
+    : [];
+  const trustedIds = new Set([
+    guild.ownerId,
+    guild.client.user.id,
+    ...(config.trustedMemberIds || []),
+    ...(config.trustedBotIds || [])
+  ]);
+  const confirmed = actorIds.filter((id) =>
+    typeof id === "string" && /^\\d{17,20}$/.test(id) && !trustedIds.has(id)
+  );
+  if (!confirmed.length && !active.length) return false;
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  saveState(guild.id, {
+    recoveryActors: {
+      actorIds: [...new Set([...active, ...confirmed])],
+      expiresAt
+    }
+  });
+  return true;
+}
+
 async function handleRaid(guild, reason = "incidente Anti-Raid", options = {}) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID || RAID_IN_PROGRESS.has(guild.id)) return null;
   const state = stateFor(guild.id);
-  const hostileActors = new Set(Array.isArray(options.actorIds) ? options.actorIds : []);
+  if (Array.isArray(options.actorIds) && options.actorIds.length) {
+    registerRecoveryActors(guild, options.actorIds);
+  }
+  const recoveryActors = stateFor(guild.id).recoveryActors || {};
+  const hostileActors = new Set(
+    recoveryActors.expiresAt && new Date(recoveryActors.expiresAt).getTime() > Date.now()
+      ? recoveryActors.actorIds || []
+      : []
+  );
   const trusted = require("./antiRaid").configFor(guild.id);
   if (hostileActors.size) {
     const recentCutoff = Date.now() - 10 * 60 * 1000;
@@ -409,18 +447,31 @@ async function recordRemoval(guild, user, action, auditEntry = null) {
   const state = stateFor(guild.id);
   const members = [...state.removedMembers];
   const existingIndex = members.findIndex((item) => item.id === user.id && !item.returnedAt);
+  const actorId = auditEntry?.executor?.id || null;
+  const recoveryActors = state.recoveryActors || {};
+  const recoveryActorsActive = recoveryActors.expiresAt &&
+    new Date(recoveryActors.expiresAt).getTime() > Date.now() &&
+    (recoveryActors.actorIds || []).includes(actorId);
+  const trusted = require("./antiRaid").configFor(guild.id);
+  const recoveryEligible = Boolean(
+    recoveryActorsActive &&
+    actorId !== guild.ownerId &&
+    actorId !== guild.client.user.id &&
+    !(trusted.trustedMemberIds || []).includes(actorId) &&
+    !(trusted.trustedBotIds || []).includes(actorId)
+  );
   const saved = {
     id: user.id,
     username: user.username || user.tag || "Usuário",
     action,
     removedAt: new Date().toISOString(),
-    actorId: auditEntry?.executor?.id || null,
+    actorId,
     auditEntryId: auditEntry?.id || null,
     roleIds: action === "kick" && user.roles?.cache
       ? [...user.roles.cache.keys()].filter((id) => id !== guild.id)
       : [],
     dmSentAt: null,
-    recoveryEligible: false,
+    recoveryEligible,
     returnedAt: null
   };
   if (existingIndex >= 0) members.splice(existingIndex, 1);
@@ -626,6 +677,7 @@ module.exports = {
   createBackup,
   restoreSnapshot,
   handleRaid,
+  registerRecoveryActors,
   recordRemoval,
   handleMemberRemove,
   handleBan,
