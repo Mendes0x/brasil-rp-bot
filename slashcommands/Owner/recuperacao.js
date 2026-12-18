@@ -41,7 +41,9 @@ module.exports = {
         const embed = createEmbed({
           client,
           title: "Ponto de recuperação criado",
-          description: "A estrutura atual do servidor foi registrada e compactada.",
+          description: backup.kind === "incident"
+            ? "O lockdown está ativo. A captura foi preservada como registro de incidente e não será considerada um backup confiável para restauração."
+            : "A estrutura atual do servidor foi registrada e compactada.",
           color: COLORS.success,
           fields: [
             { name: "CARGOS", value: String(backup.roleCount), inline: true },
@@ -60,7 +62,9 @@ module.exports = {
         const baseline = recovery.latestBaseline(state);
         if (!baseline) {
           return interaction.editReply({
-            content: "Não existe um backup confiável disponível. Crie um ponto com /recuperacao backup antes de tentar restaurar."
+            content: antiRaid.configFor(guild.id).lockdownActive
+              ? "Não existe um backup confiável anterior e o lockdown continua ativo. Não é seguro restaurar a partir do estado atual. A captura manual durante o lockdown fica registrada como incidente; após conter e revisar o servidor, encerre o lockdown e crie um novo backup confiável."
+              : "Não existe um backup confiável disponível. Crie um ponto com /recuperacao backup antes de tentar restaurar."
           });
         }
         await recovery.createBackup(guild, "incident");
