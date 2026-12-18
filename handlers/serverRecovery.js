@@ -390,7 +390,7 @@ async function handleReturningMember(member) {
   if (!member?.guild || member.guild.id !== ALLOWED_GUILD_ID || member.user.bot) return null;
   const state = stateFor(member.guild.id);
   const records = state.removedMembers.slice();
-  const index = records.findIndex((item) => item.id === member.id && item.action === "kick" && !item.returnedAt);
+  const index = records.findIndex((item) => item.id === member.id && (item.action === "kick" || item.action === "ban") && !item.returnedAt);
   if (index < 0) return null;
   const record = records[index];
   const assigned = [];
