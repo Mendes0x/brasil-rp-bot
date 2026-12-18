@@ -122,15 +122,18 @@ module.exports = {
           ? automodStatus.active + "/" + automodStatus.total + " regras próprias ativas" + (automodStatus.conflicts.length ? "; conflito: " + automodStatus.conflicts.join(", ") : "")
           : "Consulta falhou: " + automodStatus.reason)
       : automodResult
-        ? (automodResult.ok
-            ? (automodResult.disabled !== undefined ? automodResult.disabled + " regras próprias desativadas" : "Regras próprias conferidas/ativadas")
-            : "Atenção: " + (automodResult.reason || (automodResult.failed + " falhas")))
+        ? (automodResult.reason
+            ? automodResult.reason
+            : automodResult.ok
+              ? (automodResult.disabled !== undefined ? automodResult.disabled + " regras próprias desativadas" : "Regras próprias conferidas/ativadas")
+              : "Atenção: " + (automodResult.failed + " falhas"))
         : "Consulte /antiraid status";
     const logsId = getData("logs", guild.id)?.logChannelId;
     const sensitivePermissions = [
       PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
       PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles,
-      PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.BanMembers,
+      PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ManageThreads, PermissionFlagsBits.BanMembers,
       PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers
     ];
     const unmanageableSensitiveRoles = botMember
