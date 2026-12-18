@@ -229,7 +229,7 @@ async function restoreSnapshot(guild, snapshot) {
   if (!snapshot || snapshot.guildId !== guild.id) throw new Error("O backup não pertence a este servidor.");
   if (RESTORE_IN_PROGRESS.has(guild.id)) throw new Error("Já existe uma restauração em andamento.");
   RESTORE_IN_PROGRESS.add(guild.id);
-  const report = { rolesCreated: 0, rolesUpdated: 0, channelsCreated: 0, channelsUpdated: 0, skipped: 0, errors: [] };
+  const report = { rolesCreated: 0, rolesUpdated: 0, channelsCreated: 0, channelsUpdated: 0, extraRolesPreserved: 0, extraChannelsPreserved: 0, skipped: 0, errors: [] };
   const roleMap = {};
   try {
     await guild.roles.fetch();
@@ -322,7 +322,14 @@ async function restoreSnapshot(guild, snapshot) {
       }
     }
 
-    const updatedState = stateFor(guild.id);
+    const mappedRoleIds = new Set(Object.values(roleMapping));
+    report.extraRolesPreserved = guild.roles.cache.filter((role) =>
+      role.id !== guild.id && !role.managed && !mappedRoleIds.has(role.id)
+    ).size;
+    const mappedChannelIds = new Set(Object.values(channelMap));
+    report.extraChannelsPreserved = guild.channels.cache.filter((channel) =>
+      !channel.isThread?.() && !THREAD_TYPES.has(channel.type) && !mappedChannelIds.has(channel.id)
+    ).size;
     saveState(guild.id, { roleMap: roleMapping });
     console.info("[RECOVERY] Restauração concluída.", report);
     return report;
@@ -380,6 +387,7 @@ async function handleRaid(guild, reason = "incidente Anti-Raid", options = {}) {
       "\n**Cargos recriados:** " + (restoration?.rolesCreated ?? 0) +
       "\n**Itens atualizados:** " + ((restoration?.channelsUpdated ?? 0) + (restoration?.rolesUpdated ?? 0)) +
       "\n**Falhas:** " + (restoration?.errors?.length ?? 0) +
+      "\n**Cargos/canais extras preservados para revisão:** " + ((restoration?.extraRolesPreserved ?? 0) + (restoration?.extraChannelsPreserved ?? 0)) +
       "\n**Expulsos aguardando convite:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "kick" && item.recoveryEligible && !item.returnedAt).length +
       "\n**Banidos aguardando revisão:** " + stateFor(guild.id).removedMembers.filter((item) => item.action === "ban" && item.recoveryEligible && !item.returnedAt).length +
       "\n**Backup de evidência:** " + forensicBackup.id
