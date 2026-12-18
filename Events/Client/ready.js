@@ -36,6 +36,7 @@ module.exports = {
       console.error("[GUILD] O servidor oficial não está disponível.");
     } else {
       await require("../../handlers/antiRaid").handleStartup(officialGuild);
+      await require("../../handlers/serverRecovery").start(officialGuild);
     }
     await require("../../handlers/slashHandler").loadSlash(client);
     await require("./moonlinkSetup")(client);
