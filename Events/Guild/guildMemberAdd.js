@@ -15,8 +15,8 @@ module.exports = {
   name: "guildMemberAdd",
   async execute(member) {
     const isolated = await antiRaid.handleJoin(member);
-    if (isolated) return;
     await require("../../handlers/serverRecovery").handleReturningMember(member);
+    if (isolated) return;
     const data = getData("autorole", member.guild.id);
     if (!data) return;
     const roles = member.user.bot ? data.bots : data.users;
