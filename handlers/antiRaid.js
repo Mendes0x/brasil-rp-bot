@@ -175,16 +175,16 @@ function auditTypeFor(action) {
     memberBan: AuditLogEvent.MemberBanAdd, memberKick: AuditLogEvent.MemberKick
   }[action] || null;
 }
-async function handleAuditAction(guild, action, targetId) {
-  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
-  const config = configFor(guild.id);
-  if (!config.enabled) return;
-  const type = auditTypeFor(action);
-  if (!type) return;
-  const entry = await findAuditEntry(guild, type, targetId);
-  if (!entry?.executor || entry.executor.id === guild.client.user.id || entry.executor.id === guild.ownerId || PROCESSED_AUDIT.has(entry.id)) return;
+async function processAuditEntry(guild, entry, action, config) {
+  if (!entry?.executor || entry.executor.id === guild.client.user.id ||
+      entry.executor.id === guild.ownerId || PROCESSED_AUDIT.has(entry.id)) return;
   PROCESSED_AUDIT.add(entry.id);
-  if (PROCESSED_AUDIT.size > 1500) PROCESSED_AUDIT.clear();
+  if (PROCESSED_AUDIT.size > 2000) {
+    const retained = [...PROCESSED_AUDIT].slice(-1000);
+    PROCESSED_AUDIT.clear();
+    for (const id of retained) PROCESSED_AUDIT.add(id);
+  }
+
   const key = guild.id + ":" + entry.executor.id;
   const recent = (ACTION_WINDOWS.get(key) || []).filter((item) => Date.now() - item.at < 10000);
   recent.push({ at: Date.now(), action });
@@ -205,8 +205,40 @@ async function handleAuditAction(guild, action, targetId) {
   }
   ACTION_WINDOWS.set(key, []);
   await sendAlert(guild, "ALERTA CRÍTICO — AÇÕES EM MASSA",
-    "Responsável: <@" + entry.executor.id + ">\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\n**Resposta:** " + result + ".",
+    "Responsável: <@" + entry.executor.id + ">\\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\\n**Resposta:** " + result + ".",
     "anti-nuke-" + entry.executor.id);
+}
+
+async function handleAuditAction(guild, action, targetId) {
+  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
+  const config = configFor(guild.id);
+  if (!config.enabled) return;
+  const type = auditTypeFor(action);
+  if (!type) return;
+  const entry = await findAuditEntry(guild, type, targetId);
+  return processAuditEntry(guild, entry, action, config);
+}
+
+async function handleWebhookUpdate(channel) {
+  const guild = channel?.guild;
+  if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
+  const config = configFor(guild.id);
+  if (!config.enabled) return;
+  const webhookActions = [
+    [AuditLogEvent.WebhookCreate, "webhookCreate"],
+    [AuditLogEvent.WebhookUpdate, "webhookUpdate"],
+    [AuditLogEvent.WebhookDelete, "webhookDelete"]
+  ];
+  for (const [type, action] of webhookActions) {
+    const logs = await guild.fetchAuditLogs({ type, limit: 10 }).catch(() => null);
+    const now = Date.now();
+    const recent = logs?.entries.filter((entry) =>
+      now - entry.createdTimestamp >= 0 && now - entry.createdTimestamp <= 15000
+    ) || [];
+    for (const entry of recent) {
+      await processAuditEntry(guild, entry, action, config);
+    }
+  }
 }
 async function handleRolePermissionEscalation(oldRole, newRole) {
   const guild = newRole.guild;
@@ -404,7 +436,7 @@ async function handleBan(guild, userId) { return handleAuditAction(guild, "membe
 async function handleKick(member) { return handleAuditAction(member.guild, "memberKick", member.id); }
 
 module.exports = {
-  configFor, handleJoin, handleAuditAction, handleRolePermissionEscalation,
+  configFor, handleJoin, handleAuditAction, handleWebhookUpdate, handleRolePermissionEscalation,
   handleStartup, handleBan, handleKick, handleMemberRoleEscalation, activateLockdown, deactivateLockdown,
   ensureAutoModeration, disableAutoModeration, getAutoModerationStatus, findAuditEntry
 };
