@@ -18,10 +18,10 @@ module.exports = {
     .addSubcommand((s) => s.setName("lockdown").setDescription("Ativa ou encerra a verificação máxima do servidor.")
       .addStringOption((o) => o.setName("acao").setDescription("Escolha a ação.").setRequired(true)
         .addChoices({ name: "Ativar", value: "ativar" }, { name: "Desativar", value: "desativar" })))
-    .addSubcommand((s) => s.setName("confiar-bot").setDescription("Adiciona um bot à lista de bots confiáveis.")
-      .addUserOption((o) => o.setName("bot").setDescription("Bot que já está no servidor.").setRequired(true)))
+    .addSubcommand((s) => s.setName("confiar-bot").setDescription("Autoriza um bot antes de adicioná-lo ao servidor.")
+      .addStringOption((o) => o.setName("id").setDescription("ID de usuário do bot (17 a 20 dígitos).").setMinLength(17).setMaxLength(20).setRequired(true)))
     .addSubcommand((s) => s.setName("remover-bot").setDescription("Remove um bot da lista de confiança.")
-      .addUserOption((o) => o.setName("bot").setDescription("Bot a remover.").setRequired(true)))
+      .addStringOption((o) => o.setName("id").setDescription("ID de usuário do bot.").setMinLength(17).setMaxLength(20).setRequired(true)))
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   async execute(interaction, client) {
     if (interaction.guildId !== GUILD_ID) {
@@ -76,13 +76,13 @@ module.exports = {
       setData("anti-raid", guild.id, config);
     }
     if (sub === "confiar-bot" || sub === "remover-bot") {
-      const bot = interaction.options.getUser("bot");
-      if (!bot.bot) return interaction.reply({ content: "A conta selecionada não é um bot.", flags: MessageFlags.Ephemeral });
-      const member = await guild.members.fetch(bot.id).catch(() => null);
-      if (!member) return interaction.reply({ content: "Esse bot não está no servidor.", flags: MessageFlags.Ephemeral });
+      const botId = interaction.options.getString("id", true).trim();
+      if (!/^\\d{17,20}$/.test(botId)) {
+        return interaction.reply({ content: "Informe um ID válido do Discord, com 17 a 20 dígitos.", flags: MessageFlags.Ephemeral });
+      }
       config.trustedBotIds = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
-      if (sub === "confiar-bot" && !config.trustedBotIds.includes(bot.id)) config.trustedBotIds.push(bot.id);
-      if (sub === "remover-bot") config.trustedBotIds = config.trustedBotIds.filter((id) => id !== bot.id);
+      if (sub === "confiar-bot" && !config.trustedBotIds.includes(botId)) config.trustedBotIds.push(botId);
+      if (sub === "remover-bot") config.trustedBotIds = config.trustedBotIds.filter((id) => id !== botId);
       setData("anti-raid", guild.id, config);
     }
 
