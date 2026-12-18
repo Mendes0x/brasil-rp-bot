@@ -92,6 +92,14 @@ async function handleJoinLocked(member) {
   const config = configFor(guild.id);
   if (!config.enabled && !config.lockdownActive) return false;
   const now = Date.now();
+  const trustedBots = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
+  if (member.user.bot && !trustedBots.includes(member.id)) {
+    const result = await quarantineMember(member, config, "Anti-Raid: bot não consta na lista de aplicativos autorizados");
+    await sendAlert(guild, "BOT NÃO AUTORIZADO BLOQUEADO",
+      "Um bot recém-adicionado foi detectado: <@" + member.id + ">.\n**Ação:** " + result + ".\nPara permitir um bot legítimo, o proprietário deve cadastrar seu ID em /antiraid confiar-bot antes de adicioná-lo.",
+      "untrusted-bot-" + member.id);
+    return true;
+  }
   const windowMs = Math.max(5000, Math.min(30000, (Number(config.joinWindowSeconds) || 10) * 1000));
   const history = (JOIN_WINDOWS.get(guild.id) || []).filter((entry) => now - entry.at <= windowMs);
   history.push({ id: member.id, at: now, bot: member.user.bot });
