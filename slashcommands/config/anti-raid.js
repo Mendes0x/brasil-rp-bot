@@ -77,7 +77,7 @@ module.exports = {
     }
     if (sub === "confiar-bot" || sub === "remover-bot") {
       const botId = interaction.options.getString("id", true).trim();
-      if (!/^\\d{17,20}$/.test(botId)) {
+      if (!/^\d{17,20}$/.test(botId)) {
         return interaction.reply({ content: "Informe um ID válido do Discord, com 17 a 20 dígitos.", flags: MessageFlags.Ephemeral });
       }
       config.trustedBotIds = Array.isArray(config.trustedBotIds) ? config.trustedBotIds : [];
