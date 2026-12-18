@@ -49,7 +49,13 @@ module.exports = {
       automodResult = await antiRaid.ensureAutoModeration(guild);
       setData("anti-raid", guild.id, config);
     }
-    if (sub === "desativar") { config.enabled = false; setData("anti-raid", guild.id, config); }
+    if (sub === "desativar") {
+      config.enabled = false;
+      setData("anti-raid", guild.id, config);
+      automodResult = config.lockdownActive
+        ? { ok: true, reason: "Regras mantidas ativas porque o lockdown continua aberto." }
+        : await antiRaid.disableAutoModeration(guild);
+    }
     if (sub === "limites") {
       config.joinLimit = interaction.options.getInteger("entradas");
       config.joinWindowSeconds = interaction.options.getInteger("janela");
@@ -65,6 +71,7 @@ module.exports = {
           automodResult = await antiRaid.ensureAutoModeration(guild);
         } else {
           const restored = await antiRaid.deactivateLockdown(guild, config);
+          if (!config.enabled) automodResult = await antiRaid.disableAutoModeration(guild);
           return interaction.editReply({ embeds: [createEmbed({ client, title: "Lockdown encerrado",
             description: "Nível de verificação restaurado para " + restored + ". A detecção permanece " + (config.enabled ? "ativa" : "desativada") + ".",
             color: COLORS.success, footer: "BRASIL RP • CENTRAL DE SEGURANÇA" })] });
@@ -97,6 +104,16 @@ module.exports = {
     ];
     const missing = botMember ? checks.filter(([, bit]) => !botMember.permissions.has(bit)).map(([label]) => label) : checks.map(([label]) => label);
     const verification = ["Nenhuma", "Baixa", "Média", "Alta", "Mais alta (telefone)"][guild.verificationLevel] || "Desconhecida";
+    const automodStatus = sub === "status" ? await antiRaid.getAutoModerationStatus(guild) : null;
+    const automodLabel = automodStatus
+      ? (automodStatus.ok
+          ? automodStatus.active + "/" + automodStatus.total + " regras próprias ativas" + (automodStatus.conflicts.length ? "; conflito: " + automodStatus.conflicts.join(", ") : "")
+          : "Consulta falhou: " + automodStatus.reason)
+      : automodResult
+        ? (automodResult.ok
+            ? (automodResult.disabled !== undefined ? automodResult.disabled + " regras próprias desativadas" : "Regras próprias conferidas/ativadas")
+            : "Atenção: " + (automodResult.reason || (automodResult.failed + " falhas")))
+        : "Consulte /antiraid status";
     const logsId = getData("logs", guild.id)?.logChannelId;
     const sensitivePermissions = [
       PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
@@ -130,7 +147,7 @@ module.exports = {
         { name: "ANTI-NUKE", value: config.destructiveLimit + " ações em 10s", inline: true },
         { name: "BOTS CONFIÁVEIS", value: String((config.trustedBotIds || []).length), inline: true },
         { name: "CARGOS PRIVILEGIADOS ACIMA DO BOT", value: String(unmanageableSensitiveRoles), inline: true },
-        { name: "AUTOMOD", value: automodResult ? (automodResult.ok ? "Regras de spam/menções conferidas" : "Não configurado: " + automodResult.reason) : (config.enabled ? "Conferido durante a inicialização" : "Detecção suspensa; regras existentes podem permanecer ativas"), inline: false },
+        { name: "AUTOMOD", value: automodLabel, inline: false },
         { name: "CANAL DE ALERTAS", value: logsId ? "<#" + logsId + ">" : "Não configurado — use /configurar-registros", inline: false },
         { name: "PERMISSÕES AUSENTES", value: missing.length ? missing.join(", ") : "Nenhuma permissão essencial ausente.", inline: false }
       ],
