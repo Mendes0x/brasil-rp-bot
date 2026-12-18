@@ -19,9 +19,14 @@ module.exports = {
     const logChannel = oldRole.guild.channels.cache.get(config.logChannelId);
     if (!logChannel) return;
     await new Promise((resolve) => setTimeout(resolve, 700));
-    const logs = await oldRole.guild.fetchAuditLogs({ limit: 1, type: AuditLogEvent.RoleUpdate }).catch(() => null);
-    const entry = logs?.entries.first();
-    const executor = entry?.targetId === oldRole.id && entry.executor ? "<@" + entry.executor.id + ">" : "Não identificado";
+    const logs = await oldRole.guild.fetchAuditLogs({ limit: 10, type: AuditLogEvent.RoleUpdate }).catch(() => null);
+    const now = Date.now();
+    const entry = logs?.entries.find((item) => {
+      const targetId = item.target?.id || item.targetId;
+      const age = now - item.createdTimestamp;
+      return targetId === newRole.id && age >= 0 && age <= 10000;
+    });
+    const executor = entry?.executor ? "<@" + entry.executor.id + ">" : "Não identificado";
     const fields = [];
     if (oldRole.name !== newRole.name) fields.push({ name: "Nome", value: "Antes: " + oldRole.name + "\nAgora: " + newRole.name });
     if (oldRole.color !== newRole.color) fields.push({ name: "Cor", value: "Antes: #" + oldRole.color.toString(16).padStart(6, "0") + "\nAgora: #" + newRole.color.toString(16).padStart(6, "0"), inline: true });
