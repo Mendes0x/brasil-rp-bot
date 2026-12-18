@@ -291,7 +291,9 @@ async function restoreSnapshot(guild, snapshot) {
         let channel = guild.channels.cache.get(saved.id);
         const options = channelOptions(saved, roleMapping, guild, channelMap);
         if (channel) {
-          await channel.edit(options, "Brasil RP Recovery: restaurar estrutura do backup");
+          const editOptions = { ...options };
+          delete editOptions.type;
+          await channel.edit(editOptions, "Brasil RP Recovery: restaurar estrutura do backup");
           report.channelsUpdated++;
         } else {
           channel = await guild.channels.create({
