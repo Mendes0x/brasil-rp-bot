@@ -309,7 +309,9 @@ async function handleMemberRoleEscalation(oldMember, newMember) {
   if (!addedRoles.size) return;
 
   const entry = await findAuditEntry(guild, AuditLogEvent.MemberRoleUpdate, newMember.id);
-  if (entry?.executor?.id === guild.ownerId) return;
+  if (entry?.executor?.id === guild.ownerId ||
+      entry?.executor?.id === guild.client.user.id ||
+      (configFor(guild.id).trustedBotIds || []).includes(entry?.executor?.id)) return;
 
   const roleIds = [...addedRoles.keys()];
   const removed = await newMember.roles.remove(
