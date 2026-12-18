@@ -1,5 +1,5 @@
 "use strict";
-const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require("discord.js");
+const { SlashCommandBuilder, MessageFlags } = require("discord.js");
 const { createEmbed, COLORS } = require("../../utils/ui");
 const recovery = require("../../handlers/serverRecovery");
 const antiRaid = require("../../handlers/antiRaid");
@@ -14,8 +14,7 @@ module.exports = {
     .addSubcommand((sub) => sub.setName("status").setDescription("Consulte backups e membros aguardando retorno."))
     .addSubcommand((sub) => sub.setName("backup").setDescription("Crie um ponto de recuperação manual agora."))
     .addSubcommand((sub) => sub.setName("restaurar").setDescription("Restaure a estrutura usando o último backup confiável."))
-    .addSubcommand((sub) => sub.setName("convites").setDescription("Envie convites aos membros expulsos que podem receber DM."))
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+    .addSubcommand((sub) => sub.setName("convites").setDescription("Envie convites aos membros expulsos que podem receber DM.")),
 
   async execute(interaction, client) {
     if (!OWNER_ID || interaction.user.id !== OWNER_ID) {
