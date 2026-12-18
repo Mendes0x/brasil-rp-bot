@@ -68,13 +68,15 @@ module.exports = {
         const embed = createEmbed({
           client,
           title: "Restauração estrutural concluída",
-          description: "O sistema reconciliou a estrutura com o ponto de recuperação de <t:" + Math.floor(new Date(baseline.meta.createdAt).getTime() / 1000) + ":R>.",
+          description: "O sistema reconciliou a estrutura com o ponto de recuperação de <t:" + Math.floor(new Date(baseline.meta.createdAt).getTime() / 1000) + ":R>. Canais e cargos que não existiam no backup foram preservados para revisão manual, não apagados automaticamente.",
           color: report.errors.length ? COLORS.warning : COLORS.success,
           fields: [
             { name: "CARGOS RECRIADOS", value: String(report.rolesCreated), inline: true },
             { name: "CARGOS ATUALIZADOS", value: String(report.rolesUpdated), inline: true },
             { name: "CANAIS RECRIADOS", value: String(report.channelsCreated), inline: true },
             { name: "CANAIS ATUALIZADOS", value: String(report.channelsUpdated), inline: true },
+            { name: "CARGOS EXTRAS PRESERVADOS", value: String(report.extraRolesPreserved), inline: true },
+            { name: "CANAIS EXTRAS PRESERVADOS", value: String(report.extraChannelsPreserved), inline: true },
             { name: "ITENS IGNORADOS", value: String(report.skipped), inline: true },
             { name: "FALHAS", value: String(report.errors.length), inline: true }
           ],
