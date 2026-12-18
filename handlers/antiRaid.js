@@ -460,29 +460,31 @@ async function ensureAutoModeration(guild) {
   if (!me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
     return { ok: false, reason: "permissão Gerenciar servidor ausente" };
   }
+  const { AutoModerationActionType, AutoModerationRuleTriggerType, AutoModerationRuleEventType } = require("discord.js");
   const logChannel = logChannelFor(guild);
-  const actions = [{ type: require("discord.js").AutoModerationActionType.BlockMessage }];
+  const actions = [{ type: AutoModerationActionType.BlockMessage }];
   if (logChannel) {
     actions.push({
-      type: require("discord.js").AutoModerationActionType.SendAlertMessage,
+      type: AutoModerationActionType.SendAlertMessage,
       metadata: { channel: logChannel.id }
     });
   }
   const specs = [
     {
       name: "BRASIL RP • Bloqueio de spam",
-      triggerType: require("discord.js").AutoModerationRuleTriggerType.Spam,
+      triggerType: AutoModerationRuleTriggerType.Spam,
       triggerMetadata: undefined
     },
     {
       name: "BRASIL RP • Bloqueio de menções em massa",
-      triggerType: require("discord.js").AutoModerationRuleTriggerType.MentionSpam,
+      triggerType: AutoModerationRuleTriggerType.MentionSpam,
       triggerMetadata: { mentionTotalLimit: 5, mentionRaidProtectionEnabled: true }
     }
   ];
   try {
     const rules = await guild.autoModerationRules.fetch();
     const results = [];
+    const preserved = [];
     const conflicts = [];
     for (const spec of specs) {
       const existing = rules.find((rule) => rule.triggerType === spec.triggerType);
@@ -496,15 +498,24 @@ async function ensureAutoModeration(guild) {
             reason: "Atualizar regras próprias do Anti-Raid do Brasil RP"
           });
         } else {
-          const kind = spec.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam ? "de spam" : "de menções";
-          conflicts.push("Já existe uma regra " + kind + " chamada \"" + existing.name + "\". Ela foi preservada.");
+          const blocksMessages = Array.isArray(existing.actions) &&
+            existing.actions.some((action) => action.type === AutoModerationActionType.BlockMessage);
+          if (existing.enabled && blocksMessages) {
+            preserved.push(existing.name);
+          } else {
+            const kind = spec.triggerType === AutoModerationRuleTriggerType.Spam ? "de spam" : "de menções";
+            conflicts.push(
+              "A regra " + kind + " existente \"" + existing.name +
+              "\" foi preservada, mas está desativada ou não bloqueia mensagens. Revise-a no AutoMod do Discord."
+            );
+          }
         }
         results.push(existing.name);
         continue;
       }
       await guild.autoModerationRules.create({
         name: spec.name,
-        eventType: require("discord.js").AutoModerationRuleEventType.MessageSend,
+        eventType: AutoModerationRuleEventType.MessageSend,
         triggerType: spec.triggerType,
         ...(spec.triggerMetadata ? { triggerMetadata: spec.triggerMetadata } : {}),
         actions,
@@ -513,7 +524,14 @@ async function ensureAutoModeration(guild) {
       });
       results.push(spec.name);
     }
-    return { ok: conflicts.length === 0, rules: results, conflicts, reason: conflicts.join(" ") || null, alertChannel: Boolean(logChannel) };
+    return {
+      ok: conflicts.length === 0,
+      rules: results,
+      preserved,
+      conflicts,
+      reason: conflicts.join(" ") || null,
+      alertChannel: Boolean(logChannel)
+    };
   } catch (error) {
     return { ok: false, reason: error?.code || error?.message || "falha ao configurar AutoMod" };
   }
@@ -534,30 +552,45 @@ async function disableAutoModeration(guild) {
 
 async function getAutoModerationStatus(guild) {
   try {
+    const { AutoModerationActionType, AutoModerationRuleTriggerType } = require("discord.js");
     const rules = await guild.autoModerationRules.fetch();
     const ownNames = ["BRASIL RP • Bloqueio de spam", "BRASIL RP • Bloqueio de menções em massa"];
-    const owned = ownNames.map((name) => rules.find((rule) => rule.name === name && rule.creatorId === guild.client.user.id) || null);
-    const conflicts = [
-      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.Spam && !(rule.creatorId === guild.client.user.id && rule.name === ownNames[0])),
-      rules.find((rule) => rule.triggerType === require("discord.js").AutoModerationRuleTriggerType.MentionSpam && !(rule.creatorId === guild.client.user.id && rule.name === ownNames[1]))
-    ].filter(Boolean);
+    const triggerTypes = [AutoModerationRuleTriggerType.Spam, AutoModerationRuleTriggerType.MentionSpam];
+    const owned = ownNames.map((name) =>
+      rules.find((rule) => rule.name === name && rule.creatorId === guild.client.user.id) || null
+    );
+    const externalRules = triggerTypes.map((triggerType, index) =>
+      rules.find((rule) =>
+        rule.triggerType === triggerType &&
+        !(rule.creatorId === guild.client.user.id && rule.name === ownNames[index])
+      ) || null
+    ).filter(Boolean);
+    const isBlocking = (rule) => rule.enabled && Array.isArray(rule.actions) &&
+      rule.actions.some((action) => action.type === AutoModerationActionType.BlockMessage);
+    const preserved = externalRules.filter(isBlocking).map((rule) => rule.name);
+    const conflicts = externalRules.filter((rule) => !isBlocking(rule)).map((rule) => rule.name);
+    const activeOwned = owned.filter((rule) => rule?.enabled).length;
     return {
       ok: true,
-      active: owned.filter((rule) => rule?.enabled).length,
-      total: owned.filter(Boolean).length,
-      conflicts: conflicts.map((rule) => rule.name)
+      active: activeOwned + preserved.length,
+      total: owned.filter(Boolean).length + externalRules.length,
+      conflicts,
+      preserved
     };
   } catch (error) {
     return { ok: false, reason: error?.code || error?.message || "não foi possível consultar as regras" };
   }
 }
-
 async function handleStartup(guild) {
   if (!guild || guild.id !== ALLOWED_GUILD_ID) return;
   const config = configFor(guild.id);
   if (config.enabled || config.lockdownActive) {
     const automod = await ensureAutoModeration(guild);
-    if (!automod.ok) console.warn("[ANTI-RAID] AutoMod não foi configurado:", automod.reason);
+    if (!automod.ok) {
+      console.warn("[ANTI-RAID] AutoMod requer revisão:", automod.reason);
+    } else if (automod.preserved?.length) {
+      console.info("[ANTI-RAID] Regras de AutoMod de terceiros ativas e preservadas:", automod.preserved.join(", "));
+    }
   }
   if (config.lockdownActive) {
     await activateLockdown(guild, config, "restaurar lockdown persistente após reinicialização").catch((error) => {
