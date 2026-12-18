@@ -5,6 +5,7 @@ const ALLOWED_GUILD_ID = "1553816565223530606";
 const JOIN_WINDOWS = new Map();
 const JOIN_LOCKS = new Map();
 const ACTION_WINDOWS = new Map();
+const NUKE_IN_PROGRESS = new Set();
 const PROCESSED_AUDIT = new Set();
 const ALERT_COOLDOWN = new Map();
 
@@ -239,7 +240,10 @@ async function processAuditEntry(guild, entry, action, config) {
     }
   }
   if (recent.length < Math.max(2, Math.min(10, Number(config.destructiveLimit) || 3))) return;
+  if (NUKE_IN_PROGRESS.has(key)) return;
+  NUKE_IN_PROGRESS.add(key);
 
+  try {
   let lockdownResult = "lockdown solicitado";
   try {
     await activateLockdown(guild, config, "atividade Anti-Nuke em massa detectada");
@@ -253,6 +257,9 @@ async function processAuditEntry(guild, entry, action, config) {
     "Responsável: <@" + entry.executor.id + ">\\n**Ações:** " + recent.length + " em 10 segundos (" + recent.map((item) => item.action).join(", ") + ").\\n" +
     "**Lockdown:** " + lockdownResult + ".\\n**Resposta:** " + actorResult + ".",
     "anti-nuke-" + entry.executor.id);
+  } finally {
+    NUKE_IN_PROGRESS.delete(key);
+  }
 }
 
 async function handleAuditAction(guild, action, targetId) {
