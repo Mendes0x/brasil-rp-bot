@@ -111,7 +111,7 @@ function decodeSnapshot(item) {
 }
 function latestBaseline(state) {
   const candidates = state.snapshots
-    .filter((item) => item.kind === "baseline" || item.kind === "manual")
+    .filter((item) => item.kind === "baseline" || (item.kind === "manual" && item.trustedBaseline === true))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   for (const item of candidates) {
     const snapshot = decodeSnapshot(item);
@@ -158,6 +158,7 @@ async function createBackup(guild, kind = "manual") {
   const meta = {
     id: randomUUID(),
     kind: snapshotKind,
+    trustedBaseline: snapshotKind === "baseline" || (snapshotKind === "manual" && !lockdownActive),
     createdAt: snapshot.createdAt,
     roleCount: snapshot.roles.length,
     channelCount: snapshot.channels.length,
